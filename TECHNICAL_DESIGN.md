@@ -981,13 +981,84 @@ class PageResponse(BaseModel):
     pages: int                          # total / size 向上取整
 ```
 
-### 7.4 Git 协作流程
+### 7.4 Gerrit 代码提交流程
 
-1. 从 `master` 拉取最新代码
-2. 创建功能分支 `feature/模块名-功能描述`
-3. 开发 + 自测通过后，提 PR 到 `master`
-4. PR 需要至少 1 人 Review 通过
-5. 合并后删除功能分支
+本项目使用 **Gerrit** 进行代码评审，不允许直接推送到 `master` 分支。所有提交必须经过 review + vote + submit 流程。
+
+#### 仓库地址
+
+| 仓库 | 地址 |
+|------|------|
+| 前端 | `ssh://23301058@gerrit.lilingkun.com:29418/offerAssistant-frontend` |
+| 后端 | `ssh://23301058@gerrit.lilingkun.com:29418/offerAssistant` |
+
+#### 首次克隆与配置
+
+```bash
+# 克隆仓库（二选一）
+git clone "ssh://23301058@gerrit.lilingkun.com:29418/offerAssistant-frontend"
+git clone "ssh://23301058@gerrit.lilingkun.com:29418/offerAssistant"
+
+# 安装 commit-msg hook（关键：用于自动生成 Change-Id）
+cd <仓库目录>
+gitdir=$(git rev-parse --git-dir)
+scp -p -P 29418 23301058@gerrit.lilingkun.com:hooks/commit-msg "${gitdir}/hooks/"
+```
+
+> **说明**：commit-msg hook 会在每次 `git commit` 时自动在提交信息末尾追加唯一的 `Change-Id`，Gerrit 用它来追踪同一个 patch 的多个版本。
+
+#### 日常提交步骤
+
+```bash
+# 1. 确保在工作目录内（前端或后端仓库）
+cd frontend/offerAssistant-frontend    # 或 cd backend/offerAssistant
+
+# 2. 拉取最新代码
+git pull origin master
+
+# 3. 正常开发，添加修改
+git add <文件>
+
+# 4. 提交（hook 会自动生成 Change-Id）
+git commit -m "feat: 功能描述
+
+详细说明（可选）
+
+Change-Id: I..."
+
+# 5. 推送到 Gerrit 评审分支（refs/for/master）
+#    注意：不是直接推送到 master，而是 refs/for/master
+git push origin HEAD:refs/for/master
+```
+
+#### 推送后流程
+
+推送成功后，Gerrit 会返回评审 URL：
+
+```
+remote: SUCCESS
+remote:   https://gerrit.lilingkun.com/c/offerAssistant/+/2732 docs: 添加技术架构设计文档 [NEW]
+```
+
+1. 打开返回的 URL，进入 Gerrit 评审页面
+2. 评审人进行 **Code Review** 投票（-2 / -1 / 0 / +1 / +2）
+3. **+2** 且 **Verified +1** 后，点击 **Submit** 合入 master
+
+#### Change-Id 注意事项
+
+- **不要手动删除或修改** commit 信息中的 `Change-Id:` 行
+- 如果 `git commit --amend` 修改了提交，Change-Id 保持不变，Gerrit 会识别为同一 patch 的新版本
+- 如果推送时遇到 `missing Change-Id` 错误，说明 hook 未安装成功，需重新执行 `scp` 获取 hook
+- 如果推送时遇到 `no new changes`，说明该 Change-Id 对应的提交已经合入 master，无需重复推送
+
+#### 常见错误处理
+
+| 错误 | 原因 | 解决 |
+|------|------|------|
+| `missing Change-Id` | commit-msg hook 未安装 | 执行 `scp` 获取 hook 后 `git commit --amend` |
+| `no new changes` | 该 Change-Id 已合入远程 | 确认远程 master 是否已包含此提交 |
+| `not permitted` | 直接推到 master 分支 | 改为 `refs/for/master` |
+| Change-Id 不完整 | Windows 下手动拼接失败 | 用 `openssl rand -hex 20` 生成 40 位 hex |
 
 ### 7.5 禁止事项
 
