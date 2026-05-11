@@ -1163,3 +1163,158 @@ reportlab==4.0.8
 | DashboardView | `dashboard` | **待开发** |
 | ProfileView | `user` | 需接入后端 |
 | Admin pages | `admin` | **待开发** |
+
+## 附录 C：后端开发人员分工
+
+> 团队共 4 人，按模块依赖关系和 AI 集成复杂度拆分。
+
+### 分工总览
+
+| 开发者 | 负责模块 | 优先级 | AI 集成 | 工作量 |
+|--------|---------|--------|---------|--------|
+| **A** | 基础架构 + 用户认证 | P0 | 无 | 中等 |
+| **B** | 诊断 + 路径规划 | P1 | 2 个 AI 服务 | 较大 |
+| **C** | 训练营 + 简历优化 | P2 | 2 个 AI 服务 | 较大 |
+| **D** | AI 面试重构 + 看板 + 管理后台 | P0/P2/P3 | 1 个 AI 服务（已有） | 中等 |
+
+### 开发者 A：基础架构 + 用户认证 `[P0，阻塞全部模块]`
+
+**负责文件：**
+
+```
+app/config.py                          # 全局配置
+app/database.py                        # 异步数据库引擎 + Session 工厂
+app/security.py                        # JWT 生成/校验、密码 bcrypt 哈希
+app/api/deps.py                        # 依赖注入（get_db, get_current_user）
+
+app/models/user.py                     # User, UserProfile
+app/models/admin.py                    # Admin
+
+app/schemas/common.py                  # PageRequest, PageResponse, ApiResponse 统一包装
+app/schemas/user.py                    # RegisterRequest, LoginRequest, TokenResponse, UserProfileResponse
+
+app/api/auth.py                        # POST /register, /login, /login-by-code, /send-code, /refresh
+app/api/user.py                        # GET/PUT /profile, GET /profile/masked
+
+app/services/auth_service.py           # 注册、登录、token 签发/刷新
+app/services/user_service.py           # 用户信息 CRUD、脱敏
+
+app/utils/mask.py                      # 手机号/邮箱脱敏工具函数
+```
+
+**关键交付：**
+1. `get_db` 和 `get_current_user` 两个依赖，供其他三人复用
+2. JWT 认证中间件完整可用
+3. 统一响应格式 `{ code, message, data }` + 分页规范落地
+
+**依赖关系：** 无前置依赖，率先完成。Alembic 初始化 + 首次迁移也由此人负责。
+
+---
+
+### 开发者 B：诊断 + 路径规划 `[P1]`
+
+**负责文件：**
+
+```
+app/models/job_requirement.py          # JobRequirement
+app/models/diagnosis.py                # DiagnosisRecord, DiagnosisDetail
+app/models/learning_path.py            # LearningPath, PathTask, LearningResource
+
+app/schemas/job_requirement.py         # JobRequirementResponse
+app/schemas/diagnosis.py               # DiagnosisSubmitRequest, DiagnosisReportResponse, GapDetail
+app/schemas/learning_path.py           # LearningPathResponse, PathTaskResponse
+
+app/api/job_requirement.py             # GET 门槛库列表/详情 + Admin CRUD
+app/api/diagnosis.py                   # POST /submit, GET /reports, GET /reports/{id}, POST /cognitive-acknowledge
+app/api/learning_path.py               # POST /generate, GET /列表, GET /详情, PUT /tasks/{id}/complete
+                                        # GET /learning-resources, GET /learning-resources/recommend
+
+app/services/diagnosis_service.py      # 多维度打分计算、差距分析、报告生成（AI 驱动）
+app/services/job_requirement_service.py # 门槛库查询/匹配
+app/services/learning_path_service.py  # 主路径+备选路径生成（AI 驱动）、资源推荐
+```
+
+**关键交付：**
+1. 诊断五维评分 → 差距分析 → 可改变/不可改变项分类的完整链路
+2. AI 驱动的个性化学习路径生成（主路径 + 备选方案）
+3. 按周拆分的任务时间表 + 学习资源匹配
+
+**依赖关系：** 依赖 A 的 `get_db`、`get_current_user`、分页 Schema。AI 调用走 `app/utils/llm.py`（A 从现有 `core/llm.py` 迁移）。
+
+---
+
+### 开发者 C：训练营 + 简历优化 `[P2]`
+
+**负责文件：**
+
+```
+app/models/question.py                 # Question, UserAnswer, WrongQuestion
+app/models/interview.py                # InterviewFramework（仅框架表，面试对话归 D）
+app/models/resume.py                   # ResumeDraft, ResumeSection
+
+app/schemas/question.py                # QuestionResponse, AnswerRequest, AnswerResponse
+app/schemas/resume.py                  # ResumeOptimizeRequest, ResumeOptimizeResponse, RiskItem
+
+app/api/question.py                    # GET 题库列表/详情, POST /{id}/answer, GET /wrong, POST /wrong/{id}/retry
+                                        # Admin: POST/PUT 题目
+app/api/mock_answer.py                 # GET /frameworks, POST /evaluate, GET /history, GET /growth-curve
+app/api/resume.py                      # POST /drafts, GET /drafts, GET /drafts/{id}
+                                        # PUT /drafts/{id}/sections/{sid}, POST optimize, POST risk-check, POST export
+
+app/services/question_service.py       # 自动批改、错题本管理、掌握度追踪
+app/services/mock_answer_service.py    # 框架完整性检测、表达完整度评分（AI 驱动）
+app/services/resume_service.py         # STAR 引导拆解、AI 润色、夸大/虚假检测
+```
+
+**关键交付：**
+1. 选择题/实操题自动批改 + 错题本循环练习
+2. STAR/DPPS 框架检测：AI 判断用户回答缺失哪些环节，给出话术补全建议
+3. 简历段落 AI 润色 + 风险检测（夸大描述、虚假经历标记）
+
+**依赖关系：** 依赖 A 的 `get_db`、`get_current_user`。AI 调用走 `app/utils/llm.py`。与 D 协商 `InterviewFramework` 表归属（共用一张表）。
+
+---
+
+### 开发者 D：AI 面试重构 + 数据看板 + 管理后台 `[P0/P2/P3]`
+
+**负责文件：**
+
+```
+app/models/interview.py                # InterviewRecord, InterviewMessage（新建，替换 localStorage）
+app/models/dashboard.py                # GrowthMetric
+
+app/schemas/interview.py               # 已有 ChatRequest/ChatMessage/EndInterviewRequest，扩展 InterviewRecordResponse
+app/schemas/dashboard.py               # GrowthCurveResponse, TrainingStatsResponse
+
+app/api/interview.py                   # 重构自现有 endpoints.py：
+                                        # POST /parse-resume, /start, /chat, /end, /export-pdf（已有逻辑迁移）
+                                        # GET /records, GET /records/{id}, DELETE /records/{id}（新增）
+app/api/dashboard.py                   # GET /growth-curve, /training-stats, /path-progress
+app/api/admin.py                       # POST /login, GET /users/stats, GET /users, GET /dashboard
+
+app/services/interview_service.py      # 迁移现有 interview_service.py，增加 DB 持久化
+app/services/dashboard_service.py      # 成长曲线聚合、训练统计、路径进度计算
+app/services/admin_service.py          # 管理员登录、用户统计、内容学期更新
+```
+
+**关键交付：**
+1. 将现有 AI 面试 5 个接口重构到新分层架构（路由 → Service → Model）
+2. 面试记录从 localStorage 迁移到数据库持久化（`InterviewRecord` + `InterviewMessage`）
+3. 数据看板三块：能力成长曲线、训练完成度、求职路径进度
+4. 管理后台：管理员独立登录、用户量/活跃度统计、学期内容更新
+
+**依赖关系：** 依赖 A 的 `get_db`、`get_current_user`。现有面试 AI 逻辑从 `services/interview_service.py` 原地重构，只需拆出路由层和持久化层。PDF 相关工具迁入 `app/utils/pdf.py`（与 A 协调）。
+
+---
+
+### 协作约定
+
+| 约定 | 说明 |
+|------|------|
+| **开发顺序** | A 先完成 `database.py` + `security.py` + `deps.py` + `common.py`，其他人才能开始 |
+| **Model 文件** | 各自维护，如需加外键关联到他人 Model，先沟通再改 |
+| **Alembic 迁移** | A 负责首次初始化，之后每人改了自己的 Model 后自己生成迁移脚本，冲突时 A 协调 |
+| **AI 服务** | 统一走 `app/utils/llm.py` 获取 LLM 实例，不各自封装 |
+| **接口联调** | API 定义以本文档第 5 节为准，路由前缀不可冲突 |
+| **代码评审** | 推送 `refs/for/master`，至少 1 人 +1 后 submit |
+| **Git 分支** | 每人用自己的分支开发，格式：`dev_<name>`，如 `dev_zhangsan` |
