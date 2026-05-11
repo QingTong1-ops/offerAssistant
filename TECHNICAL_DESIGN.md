@@ -1166,155 +1166,251 @@ reportlab==4.0.8
 
 ## 附录 C：后端开发人员分工
 
-> 团队共 4 人，按模块依赖关系和 AI 集成复杂度拆分。
+> 团队共 4 人。A 兼任架构师，承担基础架构 + 已启动的 AI 面试 + AI 简历优化。
+> 其余模块按领域耦合度和 AI 集成复杂度拆分给 B / C / D 三人。
 
 ### 分工总览
 
-| 开发者 | 负责模块 | 优先级 | AI 集成 | 工作量 |
-|--------|---------|--------|---------|--------|
-| **A** | 基础架构 + 用户认证 | P0 | 无 | 中等 |
-| **B** | 诊断 + 路径规划 | P1 | 2 个 AI 服务 | 较大 |
-| **C** | 训练营 + 简历优化 | P2 | 2 个 AI 服务 | 较大 |
-| **D** | AI 面试重构 + 看板 + 管理后台 | P0/P2/P3 | 1 个 AI 服务（已有） | 中等 |
+| 开发者 | 负责模块 | 优先级 | AI 服务数 | 模块数 |
+|--------|---------|--------|-----------|--------|
+| **A** | 基础架构 + 认证 + AI 面试 + 简历优化 | P0 | 2（改进行已有） | 4 |
+| **B** | 诊断 + 路径规划 | P1 | 2 | 2 |
+| **C** | 训练营（题库 + 面试答题训练） | P2 | 1 | 2 |
+| **D** | 数据看板 + 管理后台 | P2/P3 | 0 | 2 |
 
-### 开发者 A：基础架构 + 用户认证 `[P0，阻塞全部模块]`
+### 开发者 A：基础架构 + 认证 + AI 面试 + 简历优化 `[P0，阻塞 B/C/D]`
 
-**负责文件：**
+> A 已完成部分 AI 面试代码，在此基础上重构。同时承担全部基础设施搭建。
+
+**已交付（本次实现）：**
 
 ```
-app/config.py                          # 全局配置
-app/database.py                        # 异步数据库引擎 + Session 工厂
-app/security.py                        # JWT 生成/校验、密码 bcrypt 哈希
-app/api/deps.py                        # 依赖注入（get_db, get_current_user）
+app/config.py                          # 全局配置（数据库、JWT、DeepSeek、服务器）
+app/database.py                        # 异步 SQLAlchemy 引擎 + Session 工厂 + Base 基类
+app/security.py                        # JWT 创建/校验、bcrypt 密码哈希
+app/api/deps.py                        # 依赖注入：get_db、get_current_user
+app/schemas/common.py                  # ApiResponse 统一包装、PageRequest、PageResponse
+app/utils/llm.py                       # DeepSeek LLM 实例工厂（从 core/llm.py 迁移）
+app/models/user.py                     # User、UserProfile（deps.py 依赖）
+.env（扩展）                           # DATABASE_URL、JWT_SECRET_KEY 等新配置项
+```
 
-app/models/user.py                     # User, UserProfile
-app/models/admin.py                    # Admin
+**待开发文件：**
 
-app/schemas/common.py                  # PageRequest, PageResponse, ApiResponse 统一包装
+```
+app/models/admin.py                    # Admin 管理员表
+
 app/schemas/user.py                    # RegisterRequest, LoginRequest, TokenResponse, UserProfileResponse
+app/schemas/auth.py                    # SendCodeRequest, CodeLoginRequest
 
 app/api/auth.py                        # POST /register, /login, /login-by-code, /send-code, /refresh
 app/api/user.py                        # GET/PUT /profile, GET /profile/masked
 
-app/services/auth_service.py           # 注册、登录、token 签发/刷新
+app/services/auth_service.py           # 注册、登录、验证码、token 签发/刷新
 app/services/user_service.py           # 用户信息 CRUD、脱敏
 
 app/utils/mask.py                      # 手机号/邮箱脱敏工具函数
+
+────────────────────────────────────────────────────────
+# AI 面试模块（重构现有 core/ + api/endpoints.py）
+
+app/models/interview.py                # InterviewRecord, InterviewMessage
+
+app/schemas/interview.py               # 扩展自现有 models/chat.py，新增 InterviewRecordResponse
+
+app/api/interview.py                   # POST /parse-resume, /start, /chat, /end, /export-pdf（已有 → 分层重构）
+                                        # GET /records, GET /records/{id}, DELETE /records/{id}（新增）
+
+app/services/interview_service.py      # 从现有 services/interview_service.py 重构，增加 DB 持久化
+
+app/utils/pdf.py                       # 合并现有 pdf_service.py + pdf_export_service.py
+
+────────────────────────────────────────────────────────
+# 简历优化模块
+
+app/models/resume.py                   # ResumeDraft, ResumeSection
+
+app/schemas/resume.py                  # ResumeOptimizeRequest, ResumeOptimizeResponse, RiskItem
+
+app/api/resume.py                      # POST /drafts, GET /drafts, GET /drafts/{id}
+                                        # PUT /drafts/{id}/sections/{sid}, POST optimize, POST risk-check
+
+app/services/resume_service.py         # STAR 引导拆解、AI 润色、夸大/虚假检测（AI 驱动）
 ```
 
 **关键交付：**
-1. `get_db` 和 `get_current_user` 两个依赖，供其他三人复用
-2. JWT 认证中间件完整可用
-3. 统一响应格式 `{ code, message, data }` + 分页规范落地
+1. `get_db` + `get_current_user` 依赖注入，供 B/C/D 直接复用
+2. JWT 认证闭环（注册 → 登录 → token → 校验 → 刷新）
+3. 现有 AI 面试 5 个接口重构到新分层架构，持久化替换 localStorage
+4. 简历段落 AI 润色 + STAR 引导填写 + 风险检测（夸大/虚假）
+5. Alembic 首次初始化 + Migration 0→1
 
-**依赖关系：** 无前置依赖，率先完成。Alembic 初始化 + 首次迁移也由此人负责。
+**依赖关系：** 无前置依赖。率先交付 `app/database.py` + `app/security.py` + `app/api/deps.py` + `app/schemas/common.py`，B/C/D 即可并行开始。
+
+**对应接口（文档第 5 节）：** 5.1（认证）、5.2（用户）、5.8（AI 面试）、5.9（简历优化）
 
 ---
 
 ### 开发者 B：诊断 + 路径规划 `[P1]`
 
+> 两个 AI 驱动的核心模块，业务上紧密耦合（诊断报告是路径生成的输入）。
+
 **负责文件：**
 
 ```
-app/models/job_requirement.py          # JobRequirement
+app/models/job_requirement.py          # JobRequirement（岗位门槛库）
 app/models/diagnosis.py                # DiagnosisRecord, DiagnosisDetail
 app/models/learning_path.py            # LearningPath, PathTask, LearningResource
 
-app/schemas/job_requirement.py         # JobRequirementResponse
-app/schemas/diagnosis.py               # DiagnosisSubmitRequest, DiagnosisReportResponse, GapDetail
-app/schemas/learning_path.py           # LearningPathResponse, PathTaskResponse
+app/schemas/job_requirement.py         # JobRequirementResponse, JobRequirementCreate
+app/schemas/diagnosis.py               # DimensionScore, DiagnosisSubmitRequest, DiagnosisReportResponse, GapDetail
+app/schemas/learning_path.py           # LearningPathResponse, PathTaskResponse, LearningResourceResponse
 
-app/api/job_requirement.py             # GET 门槛库列表/详情 + Admin CRUD
-app/api/diagnosis.py                   # POST /submit, GET /reports, GET /reports/{id}, POST /cognitive-acknowledge
-app/api/learning_path.py               # POST /generate, GET /列表, GET /详情, PUT /tasks/{id}/complete
+app/api/job_requirement.py             # GET /job-requirements（?direction=&tier=）, GET /{id}
+                                        # Admin: POST/PUT/DELETE /admin/job-requirements
+app/api/diagnosis.py                   # POST /diagnosis/submit
+                                        # GET /diagnosis/reports, GET /diagnosis/reports/{id}
+                                        # POST /diagnosis/cognitive-acknowledge
+app/api/learning_path.py               # POST /learning-paths/generate（AI）
+                                        # GET /learning-paths, GET /learning-paths/{id}
+                                        # PUT /learning-paths/{id}/tasks/{task_id}/complete
                                         # GET /learning-resources, GET /learning-resources/recommend
 
-app/services/diagnosis_service.py      # 多维度打分计算、差距分析、报告生成（AI 驱动）
-app/services/job_requirement_service.py # 门槛库查询/匹配
-app/services/learning_path_service.py  # 主路径+备选路径生成（AI 驱动）、资源推荐
+app/services/job_requirement_service.py # 门槛库查询/筛选/匹配
+app/services/diagnosis_service.py      # 五维评分计算、差距分析、可改变/不可改变项分类（AI 驱动）
+app/services/learning_path_service.py  # 主路径+备选路径生成、周任务拆分（AI 驱动）、资源推荐
 ```
 
 **关键交付：**
-1. 诊断五维评分 → 差距分析 → 可改变/不可改变项分类的完整链路
-2. AI 驱动的个性化学习路径生成（主路径 + 备选方案）
-3. 按周拆分的任务时间表 + 学习资源匹配
+1. 门槛库按 方向×企业梯度 筛选，管理员可增删改
+2. 诊断链路：提交自评 → AI 匹配门槛 → 差距分析 → 标注可改变/不可改变项
+3. 路径生成：基于诊断报告 AI 生成主路径 + 2~3 条备选方案（降级求职/考研/考编等）
+4. 路径按周拆解任务，支持任务完成勾选
+5. 学习资源库 + AI 个性化推荐（按薄弱点推送）
 
-**依赖关系：** 依赖 A 的 `get_db`、`get_current_user`、分页 Schema。AI 调用走 `app/utils/llm.py`（A 从现有 `core/llm.py` 迁移）。
+**依赖：**
+- A 的 `get_db`、`get_current_user`、`PageResponse`、`ApiResponse`
+- A 的 `app/utils/llm.py` 获取 LLM 实例
+- A 的 `app/models/user.py`（DiagnosisRecord 外键关联 User）
+- 与 D 协调：D 的看板模块需要查询诊断和路径数据做统计
+
+**对应接口（文档第 5 节）：** 5.3（门槛库）、5.4（自诊）、5.5（路径规划）
 
 ---
 
-### 开发者 C：训练营 + 简历优化 `[P2]`
+### 开发者 C：训练营 — 题库 + 面试答题训练 `[P2]`
+
+> 技术基础强化 + 面试答题逻辑训练，含 1 个 AI 评估服务。
 
 **负责文件：**
 
 ```
 app/models/question.py                 # Question, UserAnswer, WrongQuestion
-app/models/interview.py                # InterviewFramework（仅框架表，面试对话归 D）
-app/models/resume.py                   # ResumeDraft, ResumeSection
+app/models/interview.py                # InterviewFramework（仅框架定义表）
 
-app/schemas/question.py                # QuestionResponse, AnswerRequest, AnswerResponse
-app/schemas/resume.py                  # ResumeOptimizeRequest, ResumeOptimizeResponse, RiskItem
+app/schemas/question.py                # QuestionResponse, QuestionDetail, AnswerRequest, AnswerResponse
 
-app/api/question.py                    # GET 题库列表/详情, POST /{id}/answer, GET /wrong, POST /wrong/{id}/retry
-                                        # Admin: POST/PUT 题目
-app/api/mock_answer.py                 # GET /frameworks, POST /evaluate, GET /history, GET /growth-curve
-app/api/resume.py                      # POST /drafts, GET /drafts, GET /drafts/{id}
-                                        # PUT /drafts/{id}/sections/{sid}, POST optimize, POST risk-check, POST export
+app/api/question.py                    # GET /questions（?direction=&category=&difficulty=&page=&size=）
+                                        # GET /questions/{id}（不含答案）
+                                        # POST /questions/{id}/answer（自动批改）
+                                        # GET /questions/wrong, POST /questions/wrong/{id}/retry
+                                        # Admin: POST/PUT /admin/questions
+app/api/mock_answer.py                 # GET /mock-answer/frameworks
+                                        # POST /mock-answer/evaluate（AI 框架完整性检测）
+                                        # GET /mock-answer/history, GET /mock-answer/growth-curve
 
-app/services/question_service.py       # 自动批改、错题本管理、掌握度追踪
-app/services/mock_answer_service.py    # 框架完整性检测、表达完整度评分（AI 驱动）
-app/services/resume_service.py         # STAR 引导拆解、AI 润色、夸大/虚假检测
+app/services/question_service.py       # 选题策略、自动批改（选择/实操）、错题本管理、掌握度追踪
+app/services/mock_answer_service.py    # STAR/DPPS 框架完整性检测、缺失环节标注、话术优化建议（AI 驱动）
 ```
 
 **关键交付：**
-1. 选择题/实操题自动批改 + 错题本循环练习
-2. STAR/DPPS 框架检测：AI 判断用户回答缺失哪些环节，给出话术补全建议
-3. 简历段落 AI 润色 + 风险检测（夸大描述、虚假经历标记）
+1. 按方向/分类/难度筛选题目，分页查询
+2. 提交答案自动批改（选择对比答案、实操题 AI 评估），记录得分
+3. 错题自动收录 → 重复练习 → 掌握标记（`is_mastered`）
+4. 答题框架库（STAR / 定义-原理-场景-实践）
+5. AI 评估用户回答的框架完整度，标注缺失环节，给出话术补全+结构优化建议
+6. 表达完整度历史评分曲线
 
-**依赖关系：** 依赖 A 的 `get_db`、`get_current_user`。AI 调用走 `app/utils/llm.py`。与 D 协商 `InterviewFramework` 表归属（共用一张表）。
+**依赖：**
+- A 的 `get_db`、`get_current_user`、`PageResponse`、`ApiResponse`
+- A 的 `app/utils/llm.py`
+- A 的 `app/models/user.py`（UserAnswer、WrongQuestion 外键关联 User）
+- 与 D 协调：D 的管理后台需要题目的 admin CRUD（C 实现接口，D 可调用）
+
+**对应接口（文档第 5 节）：** 5.6（题库练习）、5.7（面试答题逻辑训练）
 
 ---
 
-### 开发者 D：AI 面试重构 + 数据看板 + 管理后台 `[P0/P2/P3]`
+### 开发者 D：数据看板 + 管理后台 `[P2/P3]`
+
+> 负责用户侧数据可视化和管理员侧内容管理。AI 模块由 A/B/C 承担，D 不涉及 AI 调用。
+> D 的模块数量少但横跨面广，适合同时承担前后端联调协调。
 
 **负责文件：**
 
 ```
-app/models/interview.py                # InterviewRecord, InterviewMessage（新建，替换 localStorage）
 app/models/dashboard.py                # GrowthMetric
 
-app/schemas/interview.py               # 已有 ChatRequest/ChatMessage/EndInterviewRequest，扩展 InterviewRecordResponse
-app/schemas/dashboard.py               # GrowthCurveResponse, TrainingStatsResponse
+app/schemas/dashboard.py               # GrowthCurveResponse, TrainingStatsResponse, PathProgressResponse
 
-app/api/interview.py                   # 重构自现有 endpoints.py：
-                                        # POST /parse-resume, /start, /chat, /end, /export-pdf（已有逻辑迁移）
-                                        # GET /records, GET /records/{id}, DELETE /records/{id}（新增）
-app/api/dashboard.py                   # GET /growth-curve, /training-stats, /path-progress
-app/api/admin.py                       # POST /login, GET /users/stats, GET /users, GET /dashboard
+app/api/dashboard.py                   # GET /dashboard/growth-curve（?metric_type=&days=90）
+                                        # GET /dashboard/training-stats
+                                        # GET /dashboard/path-progress
+app/api/admin.py                       # POST /admin/login
+                                        # GET /admin/users/stats, GET /admin/users
+                                        # GET /admin/dashboard
+                                        # PUT /admin/content/semester
 
-app/services/interview_service.py      # 迁移现有 interview_service.py，增加 DB 持久化
-app/services/dashboard_service.py      # 成长曲线聚合、训练统计、路径进度计算
-app/services/admin_service.py          # 管理员登录、用户统计、内容学期更新
+app/services/dashboard_service.py      # 多维度成长曲线聚合、训练完成度计算、路径进度计算
+app/services/admin_service.py          # 管理员登录认证、用户量/活跃度统计、学期/内容更新
 ```
 
 **关键交付：**
-1. 将现有 AI 面试 5 个接口重构到新分层架构（路由 → Service → Model）
-2. 面试记录从 localStorage 迁移到数据库持久化（`InterviewRecord` + `InterviewMessage`）
-3. 数据看板三块：能力成长曲线、训练完成度、求职路径进度
-4. 管理后台：管理员独立登录、用户量/活跃度统计、学期内容更新
+1. 能力成长曲线：按 `metric_type`（技术基础/面试表达/简历得分）查询历史数据点
+2. 训练完成度统计：题库完成率、模拟面试次数、简历优化进度
+3. 求职路径进度：当前阶段 → 已完成里程碑 → 待完成任务
+4. 管理后台登录（独立于普通用户认证，用 `Admin` 表）
+5. 管理首页面板：用户总数、日活、报告生成数、面试次数
+6. 学期更新接口：管理员按学期更新 JD/门槛/路径建议
 
-**依赖关系：** 依赖 A 的 `get_db`、`get_current_user`。现有面试 AI 逻辑从 `services/interview_service.py` 原地重构，只需拆出路由层和持久化层。PDF 相关工具迁入 `app/utils/pdf.py`（与 A 协调）。
+**依赖：**
+- A 的 `get_db`、`ApiResponse`
+- A 的 `app/models/user.py`（用户统计）、`app/models/admin.py`（管理员登录）
+- B 的 `diagnosis_records` 表 + `learning_paths` 表（看板统计需要跨表查询）
+- C 的 `user_answers` 表 + `wrong_questions` 表（训练统计需要）
+
+> **注意：** D 的 dashboard 需要跨模块聚合数据。建议 D 不直接修改 B/C 的 Model 文件，而是通过 B/C 提供的查询接口或直接 SQL 聚合查询实现。
+
+**对应接口（文档第 5 节）：** 5.10（数据看板）、5.11（管理后台），以及 5.3/5.6 中的 Admin 标记接口
 
 ---
+
+### 模块归属与接口对照速查
+
+| 文档章节 | 模块 | 负责人 | 路由前缀 |
+|---------|------|--------|---------|
+| 5.1 | 认证 | **A** | `/api/auth/*` |
+| 5.2 | 用户 | **A** | `/api/user/*` |
+| 5.3 | 门槛库 | **B** | `/api/job-requirements/*` |
+| 5.4 | 自诊 | **B** | `/api/diagnosis/*` |
+| 5.5 | 路径规划 | **B** | `/api/learning-paths/*`, `/api/learning-resources/*` |
+| 5.6 | 题库练习 | **C** | `/api/questions/*` |
+| 5.7 | 面试训练 | **C** | `/api/mock-answer/*` |
+| 5.8 | AI 面试 | **A** | `/api/interview/*` |
+| 5.9 | 简历优化 | **A** | `/api/resume/*` |
+| 5.10 | 数据看板 | **D** | `/api/dashboard/*` |
+| 5.11 | 管理后台 | **D** | `/api/admin/*` |
 
 ### 协作约定
 
 | 约定 | 说明 |
 |------|------|
-| **开发顺序** | A 先完成 `database.py` + `security.py` + `deps.py` + `common.py`，其他人才能开始 |
-| **Model 文件** | 各自维护，如需加外键关联到他人 Model，先沟通再改 |
-| **Alembic 迁移** | A 负责首次初始化，之后每人改了自己的 Model 后自己生成迁移脚本，冲突时 A 协调 |
-| **AI 服务** | 统一走 `app/utils/llm.py` 获取 LLM 实例，不各自封装 |
-| **接口联调** | API 定义以本文档第 5 节为准，路由前缀不可冲突 |
-| **代码评审** | 推送 `refs/for/master`，至少 1 人 +1 后 submit |
-| **Git 分支** | 每人用自己的分支开发，格式：`dev_<name>`，如 `dev_zhangsan` |
+| **开发顺序** | A 先交付 `database.py` + `security.py` + `deps.py` + `common.py`（**本次已交付**），B/C/D 即可并行开始 |
+| **Model 文件** | 各自维护所属 Model。如需加外键关联到他人 Model（如 D 的看板需跨表查询 B/C 的表），先沟通再改 |
+| **Alembic 迁移** | A 已完成首次初始化。之后每人改了自己的 Model 后自己生成迁移脚本（`alembic revision --autogenerate -m "描述"`），冲突时 A 协调合并 |
+| **AI 服务** | 统一走 A 提供的 `app/utils/llm.py` → `get_llm()`，不各自封装 LLM 调用 |
+| **LLM 温度参数** | 诊断/报告类用 `temperature=0.3`，对话/润色类用 `temperature=1.0`，面试类使用现有配置 `temperature=1.2` |
+| **接口联调** | 路由前缀和 API 定义以本文档第 5 节为准，不可冲突。前端联调时由 D 统一协调 |
+| **Admin 接口归属** | 业务内容的 admin CRUD（如 job-requirements、questions）实现在模块负责人的路由文件里，但挂载在 `/api/admin/` 前缀下 |
+| **代码评审** | 推送 `refs/for/master`，至少 1 人 Code Review +1 后 submit |
+| **Git 分支** | 每人用自己的分支开发：A=`dev_A`、B=`dev_B`、C=`dev_C`、D=`dev_D` |
