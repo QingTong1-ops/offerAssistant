@@ -1,3 +1,5 @@
+"""简历草稿与段落 ORM 模型"""
+
 from sqlalchemy import func, Boolean, Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 

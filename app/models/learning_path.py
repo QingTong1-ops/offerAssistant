@@ -1,3 +1,5 @@
+"""学习路径、周任务、学习资源 ORM 模型"""
+
 from sqlalchemy import func, Boolean, Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 

@@ -1,3 +1,5 @@
+"""安全模块：JWT 生成/校验、bcrypt 密码哈希"""
+
 from datetime import datetime, timedelta, timezone
 
 from jose import JWTError, jwt

@@ -1,3 +1,5 @@
+"""成长指标看板 ORM 模型"""
+
 from sqlalchemy import func, Column, DateTime, ForeignKey, Integer, String
 
 from app.database import Base

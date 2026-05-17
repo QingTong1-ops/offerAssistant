@@ -1,15 +1,12 @@
-"""
-AI 面试官后端服务启动器
-"""
+"""Offer指南针 后端服务启动器"""
 import uvicorn
-from core.config import Config
-from core.app import app
 
+from app.config import settings
 
 if __name__ == "__main__":
     uvicorn.run(
-        "core.app:app",
-        host=Config.HOST,
-        port=Config.PORT,
-        reload=True,
+        "app:app",
+        host=settings.HOST,
+        port=settings.PORT,
+        reload=settings.DEBUG,
     )

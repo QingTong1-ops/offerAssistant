@@ -1,3 +1,5 @@
+"""题库、用户答题记录、错题本 ORM 模型"""
+
 from sqlalchemy import func, Boolean, Column, DateTime, ForeignKey, Integer, String, Text
 from sqlalchemy.orm import relationship
 

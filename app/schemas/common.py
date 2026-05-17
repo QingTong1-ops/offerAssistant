@@ -1,3 +1,5 @@
+"""通用请求/响应 Schema：统一响应包装、分页"""
+
 from typing import Any, Generic, TypeVar
 
 from pydantic import BaseModel, Field

@@ -1,3 +1,5 @@
+"""全局配置：从 .env 读取数据库、JWT、LLM、服务器等配置"""
+
 import os
 from dotenv import load_dotenv
 
@@ -8,10 +10,7 @@ class Settings:
     """应用全局配置"""
 
     # 数据库
-    DATABASE_URL: str = os.getenv(
-        "DATABASE_URL",
-        "mysql+asyncmy://root:password@localhost:3306/offer_assistant",
-    )
+    DATABASE_URL: str = os.getenv("DATABASE_URL")
 
     # JWT
     JWT_SECRET_KEY: str = os.getenv("JWT_SECRET_KEY", "change-me-to-a-random-secret")

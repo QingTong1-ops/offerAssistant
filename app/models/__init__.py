@@ -1,3 +1,34 @@
-from app.database import Base
+"""ORM 模型汇总：统一导出所有 SQLAlchemy Model"""
 
-__all__ = ["Base"]
+from app.database import Base
+from app.models.admin import Admin
+from app.models.dashboard import GrowthMetric
+from app.models.diagnosis import DiagnosisDetail, DiagnosisRecord
+from app.models.interview import InterviewFramework, InterviewMessage, InterviewRecord
+from app.models.job_requirement import JobRequirement
+from app.models.learning_path import LearningPath, LearningResource, PathTask
+from app.models.question import Question, UserAnswer, WrongQuestion
+from app.models.resume import ResumeDraft, ResumeSection
+from app.models.user import User, UserProfile
+
+__all__ = [
+    "Base",
+    "Admin",
+    "GrowthMetric",
+    "DiagnosisDetail",
+    "DiagnosisRecord",
+    "InterviewFramework",
+    "InterviewMessage",
+    "InterviewRecord",
+    "JobRequirement",
+    "LearningPath",
+    "LearningResource",
+    "PathTask",
+    "Question",
+    "UserAnswer",
+    "WrongQuestion",
+    "ResumeDraft",
+    "ResumeSection",
+    "User",
+    "UserProfile",
+]
