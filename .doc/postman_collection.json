@@ -1,0 +1,1531 @@
+{
+  "info": {
+    "_postman_id": "offerassistant-api-collection",
+    "name": "OfferAssistant API",
+    "description": "# OfferAssistant 后端 API 完整接口集合\n\n所有接口按模块分组。认证方式为 Bearer Token（JWT），在请求头中携带 `Authorization: Bearer {{token}}`。\n\n## 环境变量\n\n| 变量 | 说明 |\n|------|------|\n| `{{baseUrl}}` | 后端服务地址，默认 http://localhost:8000 |\n| `{{token}}` | 用户登录后获得的 JWT access_token |\n| `{{adminToken}}` | 管理员登录后获得的 JWT access_token |\n\n## 使用方式\n\n1. 导入 `postman_environment.json` 作为 Environment\n2. 导入本 Collection\n3. 先调用「认证 > 用户注册」和「认证 > 用户登录」，将返回的 `access_token` 填入环境变量 `token`\n4. 需要管理员接口时，调用「管理后台 > 管理员登录」，将返回的 token 填入 `adminToken`",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Health",
+      "item": [
+        {
+          "name": "健康检查",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/health",
+              "host": ["{{baseUrl}}"],
+              "path": ["health"]
+            },
+            "description": "服务健康检查，无需认证"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"status\": \"ok\",\n  \"service\": \"OfferAssistant Backend\"\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "认证",
+      "description": "用户注册、登录、验证码、Token 刷新。所有接口无需认证。",
+      "item": [
+        {
+          "name": "发送验证码",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "if (pm.response.code === 200) {",
+                  "    console.log('验证码已发送至: ' + pm.request.body?.raw ? JSON.parse(pm.request.body.raw).account : '')",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account\": \"13800138000\",\n  \"code_type\": \"register\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/send-code",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "send-code"]
+            },
+            "description": "发送短信/邮箱验证码。`code_type`: `register`（注册）或 `login`（登录）"
+          },
+          "response": []
+        },
+        {
+          "name": "用户注册",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.data && jsonData.data.access_token) {",
+                  "    pm.environment.set('token', jsonData.data.access_token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"register_type\": \"phone\",\n  \"account\": \"13800138000\",\n  \"password\": \"Abc12345!\",\n  \"code\": \"123456\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/register",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "register"]
+            },
+            "description": "用户注册。`register_type`: `phone` 或 `email`"
+          },
+          "response": [
+            {
+              "name": "注册成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"access_token\": \"eyJhbGciOiJIUzI1NiIs...\",\n    \"token_type\": \"bearer\",\n    \"expires_in\": 86400\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "用户登录",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.data && jsonData.data.access_token) {",
+                  "    pm.environment.set('token', jsonData.data.access_token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account\": \"13800138000\",\n  \"password\": \"Abc12345!\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login"]
+            },
+            "description": "账号密码登录，返回 JWT access_token"
+          },
+          "response": [
+            {
+              "name": "登录成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"access_token\": \"eyJhbGciOiJIUzI1NiIs...\",\n    \"token_type\": \"bearer\",\n    \"expires_in\": 86400\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "验证码登录",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.data && jsonData.data.access_token) {",
+                  "    pm.environment.set('token', jsonData.data.access_token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"account\": \"13800138000\",\n  \"code\": \"123456\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/login-by-code",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "login-by-code"]
+            },
+            "description": "短信验证码快捷登录"
+          },
+          "response": [
+            {
+              "name": "登录成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"access_token\": \"eyJhbGciOiJIUzI1NiIs...\",\n    \"token_type\": \"bearer\",\n    \"expires_in\": 86400\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "刷新 Token",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/auth/refresh",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "auth", "refresh"]
+            },
+            "description": "刷新 JWT access_token，需携带当前有效 token"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "用户",
+      "description": "个人资料查询与修改。需要 Bearer Token。",
+      "item": [
+        {
+          "name": "获取个人资料",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/user/profile",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "user", "profile"]
+            },
+            "description": "获取当前登录用户的完整个人资料"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"name\": \"张三\",\n    \"school\": \"清华大学\",\n    \"school_tier\": \"985\",\n    \"degree\": \"硕士\",\n    \"major\": \"计算机科学与技术\",\n    \"graduation_year\": \"2026\",\n    \"target_position\": \"后端开发工程师\",\n    \"target_city\": \"北京\",\n    \"target_company_tier\": \"一线大厂\",\n    \"internship_count\": 2\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "更新个人资料",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"张三\",\n  \"school\": \"清华大学\",\n  \"school_tier\": \"985\",\n  \"degree\": \"硕士\",\n  \"major\": \"计算机科学与技术\",\n  \"graduation_year\": \"2026\",\n  \"target_position\": \"后端开发工程师\",\n  \"target_city\": \"北京\",\n  \"target_company_tier\": \"一线大厂\",\n  \"internship_count\": 2\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/user/profile",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "user", "profile"]
+            },
+            "description": "更新个人资料，所有字段可选（只传需要修改的字段）"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"name\": \"张三\",\n    \"school\": \"清华大学\",\n    \"school_tier\": \"985\",\n    \"degree\": \"硕士\",\n    \"major\": \"计算机科学与技术\",\n    \"graduation_year\": \"2026\",\n    \"target_position\": \"后端开发工程师\",\n    \"target_city\": \"北京\",\n    \"target_company_tier\": \"一线大厂\",\n    \"internship_count\": 2\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "获取脱敏资料",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/user/profile/masked",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "user", "profile", "masked"]
+            },
+            "description": "获取脱敏后的个人资料（姓名、手机号、邮箱等敏感字段脱敏展示）"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"name\": \"张*\",\n    \"school\": \"清华大学\",\n    \"school_tier\": \"985\",\n    \"degree\": \"硕士\",\n    \"major\": \"计算机科学与技术\",\n    \"graduation_year\": \"2026\",\n    \"target_position\": \"后端开发工程师\",\n    \"target_city\": \"北京\",\n    \"target_company_tier\": \"一线大厂\",\n    \"internship_count\": 2\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "自诊",
+      "description": "能力测评、报告查询。需要 Bearer Token。",
+      "item": [
+        {
+          "name": "提交自诊测评",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_position\": \"后端开发工程师\",\n  \"target_company_tier\": \"一线大厂\",\n  \"dimensions\": [\n    {\n      \"dimension\": \"computer_basic\",\n      \"sub_dimension\": \"操作系统\",\n      \"score\": 6\n    },\n    {\n      \"dimension\": \"computer_basic\",\n      \"sub_dimension\": \"计算机网络\",\n      \"score\": 7\n    },\n    {\n      \"dimension\": \"coding\",\n      \"sub_dimension\": \"数据结构与算法\",\n      \"score\": 5\n    },\n    {\n      \"dimension\": \"project\",\n      \"sub_dimension\": \"项目深度\",\n      \"score\": 7\n    },\n    {\n      \"dimension\": \"architecture\",\n      \"sub_dimension\": \"系统设计\",\n      \"score\": 4\n    },\n    {\n      \"dimension\": \"soft_skill\",\n      \"sub_dimension\": \"沟通表达\",\n      \"score\": 8\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/diagnosis/submit",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "diagnosis", "submit"]
+            },
+            "description": "提交能力自诊测评。`dimension` 可选: `computer_basic`, `coding`, `project`, `architecture`, `soft_skill`。`score` 范围 1-10。"
+          },
+          "response": [
+            {
+              "name": "提交成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"id\": 1,\n    \"overall_score\": 62,\n    \"gap_count_critical\": 2,\n    \"gap_count_moderate\": 3,\n    \"suggested_weeks\": 8,\n    \"details\": [\n      {\n        \"dimension\": \"computer_basic\",\n        \"sub_dimension\": \"操作系统\",\n        \"user_score\": 6,\n        \"target_score\": 8,\n        \"gap\": 2,\n        \"is_changable\": true\n      }\n    ],\n    \"changable_items\": [\"coding\", \"architecture\", \"project\"],\n    \"unchangable_items\": [\"school_tier\", \"degree\"],\n    \"improvement_plan\": [\n      {\n        \"dimension\": \"coding\",\n        \"suggestion\": \"建议集中刷 LeetCode Hot 100 题目\",\n        \"priority\": \"high\"\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "获取诊断报告列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/diagnosis/reports",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "diagnosis", "reports"]
+            },
+            "description": "获取当前用户所有诊断报告列表"
+          },
+          "response": []
+        },
+        {
+          "name": "获取诊断报告详情",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/diagnosis/reports/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "diagnosis", "reports", "1"]
+            },
+            "description": "获取指定 ID 的诊断报告详情"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"id\": 1,\n    \"overall_score\": 62,\n    \"gap_count_critical\": 2,\n    \"gap_count_moderate\": 3,\n    \"suggested_weeks\": 8,\n    \"details\": [\n      {\n        \"dimension\": \"computer_basic\",\n        \"sub_dimension\": \"操作系统\",\n        \"user_score\": 6,\n        \"target_score\": 8,\n        \"gap\": 2,\n        \"is_changable\": true\n      }\n    ],\n    \"changable_items\": [\"coding\"],\n    \"unchangable_items\": [\"school_tier\"],\n    \"improvement_plan\": []\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "认知确认",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"report_id\": 1,\n  \"acknowledged\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/diagnosis/cognitive-acknowledge",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "diagnosis", "cognitive-acknowledge"]
+            },
+            "description": "用户确认已阅读并理解诊断报告"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "岗位门槛库",
+      "description": "门槛数据查询（用户端）与管理（管理员端）。",
+      "item": [
+        {
+          "name": "获取门槛列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/job-requirements",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "job-requirements"]
+            },
+            "description": "分页查询岗位门槛列表，支持按方向、公司档次筛选"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": 1,\n        \"direction\": \"后端开发\",\n        \"company_tier\": \"一线大厂\",\n        \"company_name\": null,\n        \"position_name\": \"Java 后端开发工程师\",\n        \"education_requirement\": \"硕士及以上\",\n        \"skill_requirements\": \"Java, Spring Boot, MySQL, Redis\",\n        \"experience_requirement\": \"3年以上\",\n        \"bonus_items\": \"有高并发经验优先\",\n        \"semester\": \"2026春招\"\n      }\n    ],\n    \"total\": 100,\n    \"page\": 1,\n    \"size\": 20\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "获取门槛详情",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/job-requirements/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "job-requirements", "1"]
+            },
+            "description": "获取指定 ID 的岗位门槛详情"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"id\": 1,\n    \"direction\": \"后端开发\",\n    \"company_tier\": \"一线大厂\",\n    \"company_name\": null,\n    \"position_name\": \"Java 后端开发工程师\",\n    \"education_requirement\": \"硕士及以上\",\n    \"skill_requirements\": \"Java, Spring Boot, MySQL, Redis\",\n    \"experience_requirement\": \"3年以上\",\n    \"bonus_items\": \"有高并发经验优先\",\n    \"semester\": \"2026春招\"\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "路径规划",
+      "description": "学习路径生成、任务管理、资源推荐。需要 Bearer Token。",
+      "item": [
+        {
+          "name": "生成学习路径",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"diagnosis_report_id\": 1\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/learning-paths/generate",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "learning-paths", "generate"]
+            },
+            "description": "基于诊断报告 AI 生成个性化学习路径"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"id\": 1,\n    \"path_type\": \"main\",\n    \"title\": \"后端开发工程师备战路径\",\n    \"description\": \"针对你的能力差距定制的学习计划\",\n    \"total_weeks\": 8,\n    \"tasks\": [\n      {\n        \"id\": 1,\n        \"week_number\": 1,\n        \"order_in_week\": 1,\n        \"title\": \"数据结构基础复习\",\n        \"description\": \"复习数组、链表、栈、队列等基础数据结构\",\n        \"is_completed\": false\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "获取学习路径列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/learning-paths",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "learning-paths"]
+            },
+            "description": "获取当前用户所有学习路径"
+          },
+          "response": []
+        },
+        {
+          "name": "获取学习路径详情",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/learning-paths/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "learning-paths", "1"]
+            },
+            "description": "获取指定路径详情（含所有任务）"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"id\": 1,\n    \"path_type\": \"main\",\n    \"title\": \"后端开发工程师备战路径\",\n    \"description\": \"针对你的能力差距定制的学习计划\",\n    \"total_weeks\": 8,\n    \"tasks\": [\n      {\n        \"id\": 1,\n        \"week_number\": 1,\n        \"order_in_week\": 1,\n        \"title\": \"数据结构基础复习\",\n        \"description\": \"复习数组、链表、栈、队列等基础数据结构\",\n        \"is_completed\": false\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "完成任务",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/learning-paths/1/tasks/1/complete",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "learning-paths", "1", "tasks", "1", "complete"]
+            },
+            "description": "标记某条学习任务为已完成"
+          },
+          "response": []
+        },
+        {
+          "name": "获取学习资源列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/learning-resources",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "learning-resources"]
+            },
+            "description": "获取学习资源库列表"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": 1,\n        \"direction\": \"后端开发\",\n        \"topic\": \"Java 并发编程\",\n        \"title\": \"《Java并发编程实战》\",\n        \"url\": \"https://example.com/book\",\n        \"resource_type\": \"book\",\n        \"cost\": \"付费\",\n        \"difficulty\": \"高级\"\n      }\n    ],\n    \"total\": 50,\n    \"page\": 1,\n    \"size\": 20\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "推荐学习资源",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/learning-resources/recommend",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "learning-resources", "recommend"]
+            },
+            "description": "根据当前用户画像和诊断结果推荐个性化学习资源"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "面试答题训练",
+      "description": "答题框架参考、AI 评估、历史记录。需要 Bearer Token。",
+      "item": [
+        {
+          "name": "获取答题框架列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/mock-answer/frameworks",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "mock-answer", "frameworks"]
+            },
+            "description": "获取常用面试答题框架（如 STAR 法则等）"
+          },
+          "response": []
+        },
+        {
+          "name": "评估答案",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"question\": \"请讲述一个你在项目中解决的最有挑战性的技术问题\",\n  \"answer\": \"在我之前的实习中，我遇到了数据库查询性能问题...\",\n  \"framework\": \"STAR\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/mock-answer/evaluate",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "mock-answer", "evaluate"]
+            },
+            "description": "AI 评估用户答题内容并给出评分和改进建议"
+          },
+          "response": []
+        },
+        {
+          "name": "获取答题历史",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/mock-answer/history",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "mock-answer", "history"]
+            },
+            "description": "获取用户答题训练历史记录"
+          },
+          "response": []
+        },
+        {
+          "name": "获取答题成长曲线",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/mock-answer/growth-curve",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "mock-answer", "growth-curve"]
+            },
+            "description": "获取答题能力成长曲线数据"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "题库练习",
+      "description": "题目查询、答题批改、错题本。需要 Bearer Token。",
+      "item": [
+        {
+          "name": "获取题目列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/questions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "questions"],
+              "query": [
+                {"key": "direction", "value": "后端开发", "disabled": true},
+                {"key": "difficulty", "value": "中等", "disabled": true},
+                {"key": "page", "value": "1", "disabled": true},
+                {"key": "size", "value": "20", "disabled": true}
+              ]
+            },
+            "description": "分页查询题库，支持按方向、难度筛选"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"items\": [\n      {\n        \"id\": 1,\n        \"direction\": \"后端开发\",\n        \"category\": \"Java 基础\",\n        \"question_type\": \"single_choice\",\n        \"difficulty\": \"中等\",\n        \"title\": \"以下关于 JVM 的说法正确的是？\",\n        \"options\": \"[\\\"A. ...\\\", \\\"B. ...\\\", \\\"C. ...\\\", \\\"D. ...\\\"]\",\n        \"score\": 10,\n        \"dimension\": \"computer_basic\"\n      }\n    ],\n    \"total\": 200,\n    \"page\": 1,\n    \"size\": 20\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "获取题目详情",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/questions/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "questions", "1"]
+            },
+            "description": "获取指定题目详情（含选项和解析）"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"id\": 1,\n    \"direction\": \"后端开发\",\n    \"category\": \"Java 基础\",\n    \"question_type\": \"single_choice\",\n    \"difficulty\": \"中等\",\n    \"title\": \"以下关于 JVM 的说法正确的是？\",\n    \"options\": \"[\\\"A. ...\\\", \\\"B. ...\\\", \\\"C. ...\\\", \\\"D. ...\\\"]\",\n    \"score\": 10,\n    \"dimension\": \"computer_basic\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "提交答案",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answer\": \"A\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/questions/1/answer",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "questions", "1", "answer"]
+            },
+            "description": "提交答案并获取批改结果"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"is_correct\": true,\n    \"score_earned\": 10,\n    \"correct_answer\": \"A\",\n    \"explanation\": \"JVM 规范定义了类加载机制...\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "获取错题列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/questions/wrong",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "questions", "wrong"]
+            },
+            "description": "获取当前用户的错题本列表"
+          },
+          "response": []
+        },
+        {
+          "name": "重试错题",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"answer\": \"B\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/questions/wrong/1/retry",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "questions", "wrong", "1", "retry"]
+            },
+            "description": "重新回答某道错题"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "AI 面试",
+      "description": "简历解析、AI 模拟面试（SSE 流式）、报告生成、历史记录管理。\n\n⚠️ 注意: `/start`、`/chat`、`/end` 三个接口返回 SSE 流（text/event-stream），Postman 中查看响应时请耐心等待流结束。",
+      "item": [
+        {
+          "name": "解析简历 PDF",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "选择 PDF 简历文件"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/interview/parse-resume",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "interview", "parse-resume"]
+            },
+            "description": "上传 PDF 简历文件，解析为纯文本。无需认证。\n\n**Content-Type**: multipart/form-data\n\n**字段**: `file` — PDF 简历文件"
+          },
+          "response": [
+            {
+              "name": "解析成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"resume_text\": \"姓名：张三\\n学校：清华大学\\n专业：计算机科学与技术\\n...\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "开始面试 (SSE)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resume_text\": \"姓名：张三\\n学校：清华大学\\n专业：计算机科学与技术 硕士\\n技能：Java, Python, MySQL, Spring Boot\\n实习经历：腾讯后端开发实习\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/interview/start",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "interview", "start"]
+            },
+            "description": "根据简历文本生成 AI 面试官开场白。\n\n**响应格式**: SSE 流（text/event-stream），每个 chunk 格式为 `data: <token>\\n\\n`\n\n**请求体说明**: `resume_text` 可以是解析后的简历全文，也可以为空字符串（通用面试）"
+          },
+          "response": []
+        },
+        {
+          "name": "面试对话 (SSE)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resume_text\": \"姓名：张三\\n学校：清华大学\\n专业：计算机科学与技术 硕士\\n技能：Java, Python, MySQL, Spring Boot\",\n  \"history\": [\n    {\n      \"role\": \"assistant\",\n      \"content\": \"你好，欢迎参加本次技术面试。请先简单介绍一下你自己。\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"面试官你好，我是张三，清华大学计算机硕士，主要技术栈是 Java 和 Python，之前在腾讯有过后端开发实习经历。\"\n    }\n  ],\n  \"user_message\": \"请介绍一下你在腾讯实习期间做的最有挑战性的项目\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/interview/chat",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "interview", "chat"]
+            },
+            "description": "发送用户的回答并流式获取 AI 面试官的下一个问题。\n\n**响应格式**: SSE 流（text/event-stream）\n\n**字段说明**:\n- `resume_text`: 简历全文\n- `history`: 对话历史数组，每项含 `role`（`user`/`assistant`）和 `content`\n- `user_message`: 用户最近一条消息"
+          },
+          "response": []
+        },
+        {
+          "name": "结束面试 (SSE)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"resume_text\": \"姓名：张三\\n学校：清华大学\\n专业：计算机科学与技术 硕士\\n技能：Java, Python, MySQL, Spring Boot\",\n  \"history\": [\n    {\n      \"role\": \"assistant\",\n      \"content\": \"你好，欢迎参加本次技术面试。请先简单介绍一下你自己。\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"我是张三，清华大学计算机硕士...\"\n    },\n    {\n      \"role\": \"assistant\",\n      \"content\": \"请介绍 TCP 三次握手的过程。\"\n    },\n    {\n      \"role\": \"user\",\n      \"content\": \"TCP 三次握手的过程是：第一次...\"\n    }\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/interview/end",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "interview", "end"]
+            },
+            "description": "结束本轮面试，AI 会生成结构化评估报告（SSE 流式返回 JSON 报告）。\n\n**响应格式**: SSE 流（text/event-stream），最终输出为一个 JSON 格式的面试报告，包含：\n- `overallScore`: 综合得分\n- `rating`: 评级\n- `summary`: 综合评价\n- `strengths`: 突出优势列表\n- `weaknesses`: 待提升点列表\n- `keywords`: 关键词命中情况\n- 各维度得分（techDepth, logic, breadth, adaptability, granularity）"
+          },
+          "response": []
+        },
+        {
+          "name": "导出面试报告 PDF",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"overallScore\": 85,\n  \"rating\": \"优秀\",\n  \"summary\": \"该候选人在技术深度和项目经验方面表现优异...\",\n  \"strengths\": [\"Java 基础扎实\", \"项目经验丰富\"],\n  \"weaknesses\": [\"系统设计经验不足\"],\n  \"techDepth\": 80,\n  \"logic\": 85,\n  \"breadth\": 78,\n  \"adaptability\": 82,\n  \"granularity\": 88,\n  \"keywords\": [\n    {\"text\": \"JVM\", \"hit\": true},\n    {\"text\": \"分布式\", \"hit\": false}\n  ]\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/interview/export-pdf",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "interview", "export-pdf"]
+            },
+            "description": "将面试报告数据导出为 PDF 文件。\n\n**响应**: 二进制 PDF 文件（`application/pdf`），浏览器会触发下载。\n\nPostman 中点击响应区域的 **Save Response** → **Save to file** 保存 PDF。"
+          },
+          "response": []
+        },
+        {
+          "name": "获取面试记录列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/interview/records",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "interview", "records"]
+            },
+            "description": "获取当前用户的所有面试历史记录"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": [\n    {\n      \"id\": 1,\n      \"resume_file_name\": \"张三_简历.pdf\",\n      \"resume_text\": \"姓名：张三...\",\n      \"duration_seconds\": 1200,\n      \"overall_score\": 85,\n      \"rating\": \"优秀\",\n      \"tech_depth\": 80,\n      \"logic\": 85,\n      \"breadth\": 78,\n      \"adaptability\": 82,\n      \"granularity\": 88,\n      \"report_json\": \"{...}\",\n      \"created_at\": \"2026-05-17T10:30:00\"\n    }\n  ]\n}"
+            }
+          ]
+        },
+        {
+          "name": "获取面试记录详情",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/interview/records/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "interview", "records", "1"]
+            },
+            "description": "获取某次面试的完整详情（含所有对话消息）"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"id\": 1,\n    \"resume_file_name\": \"张三_简历.pdf\",\n    \"overall_score\": 85,\n    \"rating\": \"优秀\",\n    \"report_json\": \"{...}\",\n    \"created_at\": \"2026-05-17T10:30:00\",\n    \"messages\": [\n      {\n        \"id\": 1,\n        \"sequence\": 1,\n        \"role\": \"assistant\",\n        \"content\": \"你好，欢迎参加本次技术面试...\"\n      },\n      {\n        \"id\": 2,\n        \"sequence\": 2,\n        \"role\": \"user\",\n        \"content\": \"我是张三，清华大学计算机硕士...\"\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "删除面试记录",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/interview/records/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "interview", "records", "1"]
+            },
+            "description": "删除指定 ID 的面试记录"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"已删除\",\n  \"data\": null\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "简历优化",
+      "description": "简历草稿管理、AI 润色、风险检测。需要 Bearer Token。",
+      "item": [
+        {
+          "name": "创建简历草稿",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"version\": \"v1\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/resume/drafts",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "resume", "drafts"]
+            },
+            "description": "创建一份新的简历草稿"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"id\": 1,\n    \"version\": \"v1\",\n    \"status\": \"draft\",\n    \"sections\": [],\n    \"created_at\": \"2026-05-17T10:30:00\",\n    \"updated_at\": \"2026-05-17T10:30:00\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "获取草稿列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/resume/drafts",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "resume", "drafts"]
+            },
+            "description": "获取当前用户所有简历草稿"
+          },
+          "response": []
+        },
+        {
+          "name": "获取草稿详情",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/resume/drafts/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "resume", "drafts", "1"]
+            },
+            "description": "获取某份草稿详情（含所有段落）"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"id\": 1,\n    \"version\": \"v1\",\n    \"status\": \"draft\",\n    \"sections\": [\n      {\n        \"id\": 1,\n        \"section_type\": \"project\",\n        \"star_s\": \"在腾讯实习期间负责订单系统优化\",\n        \"star_t\": \"需要将查询延迟从 500ms 降低到 50ms\",\n        \"star_a\": \"引入 Redis 缓存层并重构 SQL\",\n        \"star_r\": \"延迟降至 35ms，QPS 提升 10 倍\",\n        \"original_text\": \"我在腾讯做了订单系统优化\",\n        \"optimized_text\": null,\n        \"risk_flags\": null,\n        \"order_index\": 0\n      }\n    ],\n    \"created_at\": \"2026-05-17T10:30:00\",\n    \"updated_at\": \"2026-05-17T10:30:00\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "更新段落",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"star_s\": \"在腾讯实习期间负责订单系统优化\",\n  \"star_t\": \"需要将查询延迟从 500ms 降低到 50ms\",\n  \"star_a\": \"引入 Redis 缓存层并重构 SQL\",\n  \"star_r\": \"延迟降至 35ms，QPS 提升 10 倍\",\n  \"original_text\": \"我在腾讯做了订单系统优化\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/resume/drafts/1/sections/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "resume", "drafts", "1", "sections", "1"]
+            },
+            "description": "更新简历草稿中某个段落的 STAR 内容"
+          },
+          "response": []
+        },
+        {
+          "name": "AI 润色段落",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"star_s\": \"在腾讯实习期间负责订单系统优化\",\n  \"star_t\": \"需要将查询延迟从 500ms 降低到 50ms\",\n  \"star_a\": \"引入 Redis 缓存层并重构 SQL\",\n  \"star_r\": \"延迟降至 35ms，QPS 提升 10 倍\",\n  \"original_text\": \"我在腾讯做了订单系统优化\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/resume/drafts/1/sections/1/optimize",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "resume", "drafts", "1", "sections", "1", "optimize"]
+            },
+            "description": "使用 AI 对简历段落进行专业润色，将原始描述优化为 STAR 法则表达"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"optimized_text\": \"在腾讯实习期间，主导了订单系统核心查询的性能优化项目，通过引入 Redis 缓存层和 SQL 重构，将查询延迟从 500ms 降至 35ms，系统 QPS 提升 10 倍，支撑了日均百万级订单的高效处理。\",\n    \"suggestions\": [\n      \"建议补充具体的技术细节，如使用的 Redis 数据结构\",\n      \"可以量化日均订单处理量以增强说服力\"\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "风险检测",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/resume/drafts/1/sections/1/risk-check",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "resume", "drafts", "1", "sections", "1", "risk-check"]
+            },
+            "description": "对简历段落进行风险检测（如过度夸大、敏感信息泄露等）"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"has_risk\": true,\n    \"risk_items\": [\n      {\n        \"severity\": \"medium\",\n        \"description\": \"QPS 提升 10 倍\" 缺乏具体基准数据支撑\",\n        \"suggestion\": \"建议补充优化前的 QPS 数值，或使用'显著提升'等表述\"\n      }\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "导出简历",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/resume/drafts/1/export",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "resume", "drafts", "1", "export"]
+            },
+            "description": "导出简历草稿为 PDF 文件"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "数据看板",
+      "description": "成长曲线、训练统计、路径进度。需要 Bearer Token。",
+      "item": [
+        {
+          "name": "获取成长曲线",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/growth-curve",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "growth-curve"]
+            },
+            "description": "获取用户各项能力指标随时间变化的成长曲线"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"metric_type\": \"overall\",\n    \"data_points\": [\n      {\"date\": \"2026-05-01\", \"value\": 55},\n      {\"date\": \"2026-05-08\", \"value\": 62},\n      {\"date\": \"2026-05-15\", \"value\": 70}\n    ]\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "获取训练统计",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/training-stats",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "training-stats"]
+            },
+            "description": "获取用户训练统计数据"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"total_questions\": 150,\n    \"completed_questions\": 98,\n    \"completion_rate\": 0.65,\n    \"mock_interview_count\": 5,\n    \"resume_draft_count\": 2,\n    \"resume_finalized\": false\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "获取路径进度",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dashboard/path-progress",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "dashboard", "path-progress"]
+            },
+            "description": "获取用户当前学习路径进度"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"current_path_id\": 1,\n    \"current_week\": 3,\n    \"total_weeks\": 8,\n    \"completed_tasks\": 12,\n    \"total_tasks\": 32\n  }\n}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "管理后台",
+      "description": "管理员登录、用户管理、内容管理、门槛库管理、题库管理。\n\n管理员接口使用独立 token，登录后请将 token 填入环境变量 `adminToken`。",
+      "item": [
+        {
+          "name": "管理员登录",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "exec": [
+                  "var jsonData = pm.response.json();",
+                  "if (jsonData.data && jsonData.data.access_token) {",
+                  "    pm.environment.set('adminToken', jsonData.data.access_token);",
+                  "}"
+                ],
+                "type": "text/javascript"
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"admin\",\n  \"password\": \"Admin123!\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/login",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "login"]
+            },
+            "description": "管理员账号密码登录。无需普通用户认证。\n\n登录成功后脚本自动将 token 写入环境变量 `adminToken`。"
+          },
+          "response": [
+            {
+              "name": "登录成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"access_token\": \"eyJhbGciOiJIUzI1NiIs...\",\n    \"token_type\": \"bearer\"\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "获取用户统计",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/users/stats",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "users", "stats"]
+            },
+            "description": "获取平台用户统计数据（总用户数、日活、周新增）"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [
+                {"key": "Content-Type", "value": "application/json"}
+              ],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"total_users\": 1580,\n    \"active_users_today\": 230,\n    \"new_users_this_week\": 85\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "获取用户列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/users",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "users"],
+              "query": [
+                {"key": "page", "value": "1", "disabled": true},
+                {"key": "size", "value": "20", "disabled": true}
+              ]
+            },
+            "description": "分页查询平台用户列表"
+          },
+          "response": []
+        },
+        {
+          "name": "获取管理后台看板",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/dashboard",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "dashboard"]
+            },
+            "description": "获取管理后台综合数据看板"
+          },
+          "response": []
+        },
+        {
+          "name": "更新学期设置",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"semester\": \"2026秋招\",\n  \"is_active\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/content/semester",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "content", "semester"]
+            },
+            "description": "更新当前招聘学期设置"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 创建岗位门槛",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"direction\": \"后端开发\",\n  \"company_tier\": \"一线大厂\",\n  \"company_name\": \"字节跳动\",\n  \"position_name\": \"Java 后端开发工程师\",\n  \"education_requirement\": \"硕士及以上\",\n  \"skill_requirements\": \"Java, Spring Boot, MySQL, Redis, 微服务\",\n  \"experience_requirement\": \"3年以上\",\n  \"bonus_items\": \"有大流量高并发经验优先\",\n  \"semester\": \"2026秋招\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/job-requirements",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "job-requirements"]
+            },
+            "description": "管理员创建新的岗位门槛记录"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 更新岗位门槛",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"skill_requirements\": \"Java, Spring Boot, MySQL, Redis, 微服务, Docker\",\n  \"is_active\": true\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/job-requirements/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "job-requirements", "1"]
+            },
+            "description": "管理员更新指定岗位门槛信息，只需传需要修改的字段"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 删除岗位门槛",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/job-requirements/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "job-requirements", "1"]
+            },
+            "description": "管理员删除指定岗位门槛记录"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 创建题目",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"direction\": \"后端开发\",\n  \"category\": \"Java 基础\",\n  \"question_type\": \"single_choice\",\n  \"difficulty\": \"中等\",\n  \"title\": \"以下关于 JVM 的说法正确的是？\",\n  \"options\": \"[\\\"A. JVM 只支持 Java 语言\\\", \\\"B. JVM 规范定义了类加载机制\\\", \\\"C. JVM 没有垃圾回收\\\", \\\"D. JVM 不依赖操作系统\\\"]\",\n  \"score\": 10,\n  \"dimension\": \"computer_basic\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/questions",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "questions"]
+            },
+            "description": "管理员创建新题目"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 更新题目",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"difficulty\": \"困难\",\n  \"score\": 15\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/questions/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "questions", "1"]
+            },
+            "description": "管理员更新指定题目信息，只需传需要修改的字段"
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8000"
+    },
+    {
+      "key": "token",
+      "value": ""
+    }
+  ]
+}
