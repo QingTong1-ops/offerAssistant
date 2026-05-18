@@ -7,7 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_current_user
 from app.database import get_db
 from app.models.user import User
-from app.schemas.interview import ChatRequest, EndInterviewRequest
+from app.schemas.interview import ChatRequest, EndInterviewRequest, StartRequest
 from app.services.interview_service import InterviewService
 
 router = APIRouter(prefix="/interview", tags=["AI 面试"])
@@ -29,14 +29,14 @@ async def parse_resume(file: UploadFile = File(...)):
 
 @router.post("/start")
 async def interview_start(
-    resume_text: str = "",
+    req: StartRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """根据简历生成面试官开场白（SSE 流式）"""
     service = InterviewService(db)
     return StreamingResponse(
-        service.generate_start(resume_text),
+        service.generate_start(req.resume_text),
         media_type="text/event-stream",
     )
 
@@ -64,7 +64,7 @@ async def interview_end(
     """结束面试并生成结构化评估报告（SSE 流式）"""
     service = InterviewService(db)
     return StreamingResponse(
-        service.end_interview(req.resume_text, req.history),
+        service.end_interview(req.resume_text, req.history, current_user.id, req.resume_file_name),
         media_type="text/event-stream",
     )
 

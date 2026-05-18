@@ -3,6 +3,10 @@
 from pydantic import BaseModel
 
 
+class StartRequest(BaseModel):
+    resume_text: str = ""
+
+
 class ChatMessage(BaseModel):
     role: str  # "user" | "assistant"
     content: str
@@ -17,6 +21,7 @@ class ChatRequest(BaseModel):
 class EndInterviewRequest(BaseModel):
     resume_text: str
     history: list[ChatMessage]
+    resume_file_name: str | None = None
 
 
 class InterviewRecordResponse(BaseModel):

@@ -1,9 +1,10 @@
 """OfferAssistant 应用主包"""
 
-import json
+from pathlib import Path
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
 
 from app.api import routers
@@ -21,6 +22,13 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # 静态文件（头像等）
+    static_dir = Path("static")
+    static_dir.mkdir(parents=True, exist_ok=True)
+    (static_dir / "avatars").mkdir(parents=True, exist_ok=True)
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
 
     # 请求/响应日志中间件
     @app.middleware("http")
