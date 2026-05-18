@@ -22,6 +22,8 @@ class TokenResponse(BaseModel):
 
 
 class UserProfileResponse(BaseModel):
+    phone: str | None = None
+    email: str | None = None
     name: str | None = None
     school: str | None = None
     school_tier: str | None = None
