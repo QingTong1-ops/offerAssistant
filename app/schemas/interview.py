@@ -3,6 +3,10 @@
 from pydantic import BaseModel
 
 
+class StartRequest(BaseModel):
+    resume_text: str = ""
+
+
 class ChatMessage(BaseModel):
     role: str  # "user" | "assistant"
     content: str
