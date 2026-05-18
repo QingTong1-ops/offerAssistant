@@ -34,6 +34,7 @@ class UserProfileResponse(BaseModel):
     target_city: str | None = None
     target_company_tier: str | None = None
     internship_count: int = 0
+    avatar_url: str | None = None
 
 
 class UserProfileUpdateRequest(BaseModel):
@@ -47,3 +48,4 @@ class UserProfileUpdateRequest(BaseModel):
     target_city: str | None = None
     target_company_tier: str | None = None
     internship_count: int | None = None
+    avatar_url: str | None = None

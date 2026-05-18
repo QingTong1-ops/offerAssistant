@@ -38,6 +38,23 @@ class UserService:
         await self.db.refresh(user.profile)
         return user
 
+    async def update_avatar(self, user_id: int, avatar_url: str):
+        result = await self.db.execute(
+            select(User).where(User.id == user_id).options(selectinload(User.profile))
+        )
+        user = result.scalar_one_or_none()
+        if not user:
+            return None
+
+        if user.profile is None:
+            user.profile = UserProfile(user_id=user_id)
+            self.db.add(user.profile)
+
+        user.profile.avatar_url = avatar_url
+        await self.db.commit()
+        await self.db.refresh(user.profile)
+        return user
+
     async def get_masked_profile(self, user_id: int) -> dict | None:
         user = await self.get_profile(user_id)
         if not user:
