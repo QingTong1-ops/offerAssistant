@@ -1,13 +1,13 @@
 """AI面试接口：简历解析、流式对话、报告生成、历史记录"""
 
-from fastapi import APIRouter, Body, Depends, File, HTTPException, UploadFile
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import Response, StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
 from app.database import get_db
 from app.models.user import User
-from app.schemas.interview import ChatRequest, EndInterviewRequest
+from app.schemas.interview import ChatRequest, EndInterviewRequest, StartRequest
 from app.services.interview_service import InterviewService
 
 router = APIRouter(prefix="/interview", tags=["AI 面试"])
@@ -29,14 +29,14 @@ async def parse_resume(file: UploadFile = File(...)):
 
 @router.post("/start")
 async def interview_start(
-    resume_text: str = Body(""),
+    req: StartRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
     """根据简历生成面试官开场白（SSE 流式）"""
     service = InterviewService(db)
     return StreamingResponse(
-        service.generate_start(resume_text),
+        service.generate_start(req.resume_text),
         media_type="text/event-stream",
     )
 
