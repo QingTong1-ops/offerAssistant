@@ -17,6 +17,7 @@ class ChatRequest(BaseModel):
 class EndInterviewRequest(BaseModel):
     resume_text: str
     history: list[ChatMessage]
+    resume_file_name: str | None = None
 
 
 class InterviewRecordResponse(BaseModel):
