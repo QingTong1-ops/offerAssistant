@@ -97,9 +97,9 @@ class InterviewService:
     # ── 面试报告生成 ─────────────────────────────────────────
 
     async def end_interview(
-        self, resume_text: str, history: list
+        self, resume_text: str, history: list, user_id: int, resume_file_name: str = None
     ) -> AsyncGenerator[str, None]:
-        """结束面试，生成结构化评估报告（SSE流式）"""
+        """结束面试，生成结构化评估报告（SSE流式），并持久化到数据库"""
         if not history:
             yield f"data: {json.dumps({'token': '没有面试记录，无法生成报告'}, ensure_ascii=False)}\n\n"
             yield "data: [DONE]\n\n"
@@ -137,13 +137,67 @@ class InterviewService:
   "questionCount": <问题数量，数字>
 }}"""
 
+        full_report = ""
         llm = get_llm(streaming=True)
         messages = [HumanMessage(content=report_prompt)]
         async for chunk in llm.astream(messages):
             token = chunk.content
             if token:
+                full_report += token
                 yield f"data: {json.dumps({'token': token}, ensure_ascii=False)}\n\n"
         yield "data: [DONE]\n\n"
+
+        # 持久化面试记录到数据库
+        await self._save_record(user_id, resume_text, resume_file_name, history, full_report)
+
+    async def _save_record(self, user_id: int, resume_text: str, resume_file_name: str | None, history: list, report_str: str):
+        """将面试记录和消息持久化到数据库"""
+        try:
+            report_data = {}
+            json_match = report_str.strip().lstrip("```json").rstrip("```").strip()
+            # 尝试从完整输出中提取 JSON
+            match = None
+            brace_start = json_match.find("{")
+            brace_end = json_match.rfind("}")
+            if brace_start >= 0 and brace_end > brace_start:
+                try:
+                    report_data = json.loads(json_match[brace_start:brace_end + 1])
+                except json.JSONDecodeError:
+                    pass
+
+            # 统计消息中的问题数量（面试官的消息 = 问题）
+            interviewer_questions = sum(1 for m in history if m.role == "assistant")
+
+            record = InterviewRecord(
+                user_id=user_id,
+                resume_file_name=resume_file_name,
+                resume_text=resume_text[:5000] if resume_text else None,
+                duration_seconds=None,
+                overall_score=report_data.get("overallScore"),
+                rating=report_data.get("rating"),
+                tech_depth=report_data.get("techDepth"),
+                logic=report_data.get("logic"),
+                breadth=report_data.get("breadth"),
+                adaptability=report_data.get("adaptability"),
+                granularity=report_data.get("granularity"),
+                report_json=json.dumps(report_data, ensure_ascii=False) if report_data else report_str,
+            )
+            self.db.add(record)
+            await self.db.flush()  # 获取 record.id
+
+            # 保存对话消息
+            for seq, msg in enumerate(history):
+                message = InterviewMessage(
+                    record_id=record.id,
+                    sequence=seq,
+                    role="candidate" if msg.role == "user" else "interviewer",
+                    content=msg.content[:2000],
+                )
+                self.db.add(message)
+
+            await self.db.commit()
+        except Exception:
+            await self.db.rollback()
 
     # ── PDF 导出 ─────────────────────────────────────────────
 
