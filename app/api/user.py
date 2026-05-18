@@ -1,7 +1,6 @@
 """用户接口：个人资料查询与修改、头像上传"""
 
 import os
-import uuid
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
@@ -77,15 +76,8 @@ async def upload_avatar(
 
     AVATAR_DIR.mkdir(parents=True, exist_ok=True)
 
-    # 删除旧头像
-    user = await UserService(db).get_profile(current_user.id)
-    if user and user.profile and user.profile.avatar_url:
-        old_path = Path(user.profile.avatar_url.lstrip("/"))
-        if old_path.exists():
-            old_path.unlink()
-
-    ext = os.path.splitext(file.filename)[1] or ".jpg"
-    filename = f"{current_user.id}_{uuid.uuid4().hex[:8]}{ext}"
+    ext = os.path.splitext(file.filename or ".jpg")[1] or ".jpg"
+    filename = f"{current_user.id}{ext}"
     filepath = AVATAR_DIR / filename
     filepath.write_bytes(contents)
 
