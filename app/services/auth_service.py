@@ -151,8 +151,8 @@ class AuthService:
 
         code = _generate_code()
         _code_store[req.account] = (code, time.time() + CODE_EXPIRE_SECONDS)
-        print(f"\n  [DEV] 验证码已发送到 {req.account}，验证码为: {code}\n")
-        return {"account": req.account, "sent": True}
+        print(f"\n  [DEV] 验证码已发送到 {req.account}，验证码为: {code}\n", flush=True)
+        return {"account": req.account, "sent": True, "code": code}  # TODO: 正式上线前移除 code 字段
 
     # ------------------------------------------------------------------
     # 刷新 Token
