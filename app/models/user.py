@@ -43,6 +43,7 @@ class UserProfile(Base):
     target_city = Column(String(20), nullable=True)
     target_company_tier = Column(String(20), nullable=True, comment="大厂 / 中厂 / 小厂")
     internship_count = Column(Integer, default=0)
+    avatar_url = Column(String(300), nullable=True, comment="头像文件路径")
     created_at = Column(DateTime, server_default=func.now())
     updated_at = Column(
         DateTime,

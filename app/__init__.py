@@ -1,7 +1,11 @@
 """OfferAssistant 应用主包"""
 
-from fastapi import FastAPI
+from pathlib import Path
+
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from starlette.responses import Response
 
 from app.api import routers
 
@@ -18,6 +22,43 @@ def create_app() -> FastAPI:
         allow_methods=["*"],
         allow_headers=["*"],
     )
+
+    # 静态文件（头像等）
+    static_dir = Path("static")
+    static_dir.mkdir(parents=True, exist_ok=True)
+    (static_dir / "avatars").mkdir(parents=True, exist_ok=True)
+    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+
+
+    # 请求/响应日志中间件
+    @app.middleware("http")
+    async def log_middleware(request: Request, call_next):
+        body = None
+        if request.method in ("POST", "PUT", "PATCH"):
+            try:
+                body_bytes = await request.body()
+                body = body_bytes.decode("utf-8")[:500]
+            except Exception:
+                body = "(无法读取)"
+
+        print(f"\n{'='*60}")
+        print(f" 请求: {request.method} {request.url.path}")
+        if body:
+            print(f" 请求体: {body}")
+
+        response: Response = await call_next(request)
+
+        content_type = response.headers.get("content-type", "")
+        if "application/json" in content_type:
+            try:
+                # 读取响应体
+                resp_body = response.body.decode("utf-8")[:500]
+                print(f" 响应 [{response.status_code}]: {resp_body}")
+            except Exception:
+                pass
+
+        print(f"{'='*60}\n")
+        return response
 
     # 注册所有路由
     for router in routers:
