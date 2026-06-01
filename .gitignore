@@ -23,6 +23,9 @@ env/
 pip-log.txt
 pip-delete-this-directory.txt
 
+# 测试文件（不上传）
+tests/
+
 # 测试和覆盖率
 .pytest_cache/
 .coverage
