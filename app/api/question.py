@@ -1,6 +1,12 @@
 """题库接口：题目查询、答题批改、错题本"""
 
-from fastapi import APIRouter
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.api.deps import get_db, get_current_user
+from app.models.user import User
+from app.schemas.question import AnswerRequest
+from app.services.question_service import QuestionService
 
 router = APIRouter(prefix="/questions", tags=["题库练习"])
 
@@ -8,35 +14,102 @@ admin_router = APIRouter(prefix="/admin/questions", tags=["管理-题库"])
 
 
 @router.get("")
-async def list_questions():
-    ...
+async def list_questions(
+    direction: str | None = Query(None, description="方向筛选：后端/前端/算法"),
+    category: str | None = Query(None, description="分类筛选"),
+    difficulty: str | None = Query(None, description="难度筛选：easy/medium/hard"),
+    page: int = Query(1, ge=1, description="页码"),
+    size: int = Query(20, ge=1, le=100, description="每页数量"),
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """获取题目列表"""
+    service = QuestionService(db)
+    return await service.list_questions(direction, category, difficulty, page, size)
 
 
 @router.get("/{question_id}")
-async def get_question(question_id: int):
-    ...
+async def get_question(
+    question_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """获取题目详情（不含答案）"""
+    service = QuestionService(db)
+    question = await service.get_question(question_id)
+    if not question:
+        raise HTTPException(status_code=404, detail="题目不存在")
+    return question
 
 
 @router.post("/{question_id}/answer")
-async def submit_answer(question_id: int):
-    ...
+async def submit_answer(
+    question_id: int,
+    req: AnswerRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """提交答案并自动批改"""
+    service = QuestionService(db)
+    try:
+        result = await service.submit_answer(current_user.id, question_id, req.answer)
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("/wrong")
-async def list_wrong_questions():
-    ...
+async def list_wrong_questions(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """获取错题本"""
+    service = QuestionService(db)
+    return await service.list_wrong_questions(current_user.id)
 
 
 @router.post("/wrong/{wrong_id}/retry")
-async def retry_wrong_question(wrong_id: int):
-    ...
+async def retry_wrong_question(
+    wrong_id: int,
+    req: AnswerRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """重做错题"""
+    service = QuestionService(db)
+    try:
+        result = await service.retry_wrong_question(current_user.id, wrong_id, req.answer)
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @admin_router.post("")
-async def create_question():
-    ...
+async def create_question(
+    req,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """创建题目（管理员）"""
+    service = QuestionService(db)
+    try:
+        question = await service.create_question(req)
+        return {"id": question.id, "message": "题目创建成功"}
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @admin_router.put("/{question_id}")
-async def update_question(question_id: int):
-    ...
+async def update_question(
+    question_id: int,
+    req,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """更新题目（管理员）"""
+    service = QuestionService(db)
+    try:
+        question = await service.update_question(question_id, req)
+        return {"id": question.id, "message": "题目更新成功"}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
