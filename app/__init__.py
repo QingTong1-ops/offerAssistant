@@ -50,6 +50,7 @@ def create_app() -> FastAPI:
         content_type = response.headers.get("content-type", "")
         if "application/json" in content_type:
             try:
+                # 读取响应体
                 resp_body = response.body.decode("utf-8")[:500]
                 print(f" 响应 [{response.status_code}]: {resp_body}")
             except Exception:
