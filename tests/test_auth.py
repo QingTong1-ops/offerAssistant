@@ -3,18 +3,19 @@
 import pytest
 from httpx import AsyncClient
 
-from app.services.auth_service import _code_store
+from app.services.auth_service import _fallback_store
 
 REGISTER_URL = "/api/auth/register"
 LOGIN_URL = "/api/auth/login"
 LOGIN_BY_CODE_URL = "/api/auth/login-by-code"
 SEND_CODE_URL = "/api/auth/send-code"
 REFRESH_URL = "/api/auth/refresh"
+SEND_CODE_RESPONSE_CODE_FIELD = True  # DEV: 期望响应中包含 code 字段
 
 
 def _get_code(account: str) -> str:
-    """从内存中读取该账号的验证码"""
-    entry = _code_store.get(account)
+    """从内存兜底存储中读取该账号的验证码"""
+    entry = _fallback_store.get(account)
     assert entry, f"未找到 {account} 的验证码，请先调用 send-code"
     return entry[0]
 
