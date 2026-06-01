@@ -39,7 +39,7 @@ def _profile_to_response(user: User) -> dict:
     }
 
 
-@router.get("/profile", response_model=ApiResponse[UserProfileResponse])
+@router.get("/profile", response_model=ApiResponse)
 async def get_profile(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
@@ -48,7 +48,7 @@ async def get_profile(
     return ApiResponse.ok(data=_profile_to_response(user) if user else {})
 
 
-@router.put("/profile", response_model=ApiResponse[UserProfileResponse])
+@router.put("/profile", response_model=ApiResponse)
 async def update_profile(
     req: UserProfileUpdateRequest,
     current_user: User = Depends(get_current_user),
@@ -60,7 +60,7 @@ async def update_profile(
     return ApiResponse.ok(data=_profile_to_response(user), message="资料已更新")
 
 
-@router.post("/avatar", response_model=ApiResponse[dict])
+@router.post("/avatar", response_model=ApiResponse)
 async def upload_avatar(
     file: UploadFile = File(...),
     current_user: User = Depends(get_current_user),
@@ -87,7 +87,7 @@ async def upload_avatar(
     return ApiResponse.ok(data={"avatar_url": avatar_url}, message="头像已更新")
 
 
-@router.get("/profile/masked", response_model=ApiResponse[dict])
+@router.get("/profile/masked", response_model=ApiResponse)
 async def get_profile_masked(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),

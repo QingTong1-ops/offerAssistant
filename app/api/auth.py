@@ -14,7 +14,7 @@ from app.services.auth_service import AuthService, ServiceException
 router = APIRouter(prefix="/auth", tags=["认证"])
 
 
-@router.post("/register", response_model=ApiResponse[TokenResponse])
+@router.post("/register", response_model=ApiResponse)
 async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
     try:
         data = await AuthService(db).register(req)
@@ -23,7 +23,7 @@ async def register(req: RegisterRequest, db: AsyncSession = Depends(get_db)):
         return ApiResponse.fail(code=e.code, message=e.message)
 
 
-@router.post("/login", response_model=ApiResponse[TokenResponse])
+@router.post("/login", response_model=ApiResponse)
 async def login(req: LoginRequest, db: AsyncSession = Depends(get_db)):
     try:
         data = await AuthService(db).login(req)
@@ -32,7 +32,7 @@ async def login(req: LoginRequest, db: AsyncSession = Depends(get_db)):
         return ApiResponse.fail(code=e.code, message=e.message)
 
 
-@router.post("/login-by-code", response_model=ApiResponse[TokenResponse])
+@router.post("/login-by-code", response_model=ApiResponse)
 async def login_by_code(req: CodeLoginRequest, db: AsyncSession = Depends(get_db)):
     try:
         data = await AuthService(db).login_by_code(req)
@@ -41,7 +41,7 @@ async def login_by_code(req: CodeLoginRequest, db: AsyncSession = Depends(get_db
         return ApiResponse.fail(code=e.code, message=e.message)
 
 
-@router.post("/send-code", response_model=ApiResponse[dict])
+@router.post("/send-code", response_model=ApiResponse)
 async def send_code(req: SendCodeRequest, db: AsyncSession = Depends(get_db)):
     try:
         data = await AuthService(db).send_code(req)
@@ -50,7 +50,7 @@ async def send_code(req: SendCodeRequest, db: AsyncSession = Depends(get_db)):
         return ApiResponse.fail(code=e.code, message=e.message)
 
 
-@router.post("/refresh", response_model=ApiResponse[TokenResponse])
+@router.post("/refresh", response_model=ApiResponse)
 async def refresh(
     credentials: HTTPAuthorizationCredentials = Depends(security_scheme),
     db: AsyncSession = Depends(get_db),
