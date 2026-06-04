@@ -28,6 +28,32 @@ async def list_questions(
     return await service.list_questions(direction, category, difficulty, page, size)
 
 
+@router.get("/wrong")
+async def list_wrong_questions(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """获取错题本"""
+    service = QuestionService(db)
+    return await service.list_wrong_questions(current_user.id)
+
+
+@router.post("/wrong/{wrong_id}/retry")
+async def retry_wrong_question(
+    wrong_id: int,
+    req: AnswerRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """重做错题"""
+    service = QuestionService(db)
+    try:
+        result = await service.retry_wrong_question(current_user.id, wrong_id, req.answer)
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @router.get("/{question_id}")
 async def get_question(
     question_id: int,
@@ -53,32 +79,6 @@ async def submit_answer(
     service = QuestionService(db)
     try:
         result = await service.submit_answer(current_user.id, question_id, req.answer)
-        return result
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-
-@router.get("/wrong")
-async def list_wrong_questions(
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """获取错题本"""
-    service = QuestionService(db)
-    return await service.list_wrong_questions(current_user.id)
-
-
-@router.post("/wrong/{wrong_id}/retry")
-async def retry_wrong_question(
-    wrong_id: int,
-    req: AnswerRequest,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """重做错题"""
-    service = QuestionService(db)
-    try:
-        result = await service.retry_wrong_question(current_user.id, wrong_id, req.answer)
         return result
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))

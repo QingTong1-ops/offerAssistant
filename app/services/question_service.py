@@ -140,7 +140,7 @@ class QuestionService:
                 question_id=wq.question_id,
                 total_attempts=wq.total_attempts,
                 is_mastered=wq.is_mastered,
-                last_attempt_at=str(wq.last_attempt_at) if wq.last_attempt_at else None,
+                last_attempt_at=wq.last_attempt_at,
             )
             for wq in wrong_questions
         ]
