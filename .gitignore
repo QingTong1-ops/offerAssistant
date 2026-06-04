@@ -15,13 +15,14 @@ build/
 venv/
 .venv/
 ENV/
-env/
-.env/
 
 # pip 缓存
 .pip/
 pip-log.txt
 pip-delete-this-directory.txt
+
+# 测试文件（不上传）
+tests/
 
 # 测试和覆盖率
 .pytest_cache/
@@ -54,8 +55,8 @@ dist/
 build/
 out/
 
-# 环境变量（敏感信息）
-.env
+# 敏感密钥文件（不可上传）
+.env.secret
 .env.local
 .env.development.local
 .env.test.local

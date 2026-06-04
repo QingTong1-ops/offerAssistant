@@ -7,6 +7,7 @@ from sqlalchemy import select, and_, func
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.interview import InterviewFramework
+from app.models.mock_answer import MockAnswerRecord
 from app.utils.llm import get_llm
 
 
@@ -90,15 +91,65 @@ class MockAnswerService:
                 "optimized_answer": answer,
             }
 
+        record = MockAnswerRecord(
+            user_id=user_id,
+            framework_id=framework_info["id"],
+            question=question,
+            answer=answer,
+            completeness_score=result.get("completeness_score", 60),
+            missing_parts=json.dumps(result.get("missing_parts", []), ensure_ascii=False),
+            suggestions=json.dumps(result.get("suggestions", []), ensure_ascii=False),
+            optimized_answer=result.get("optimized_answer", ""),
+        )
+        self.db.add(record)
+        await self.db.commit()
+
         return result
 
     async def history(self, user_id: int) -> list[dict]:
         """获取历史模拟答题记录"""
-        return []
+        query = (
+            select(MockAnswerRecord, InterviewFramework.name)
+            .join(InterviewFramework, MockAnswerRecord.framework_id == InterviewFramework.id)
+            .where(MockAnswerRecord.user_id == user_id)
+            .order_by(MockAnswerRecord.created_at.desc())
+        )
+        result = await self.db.execute(query)
+        rows = result.all()
+
+        return [
+            {
+                "id": record.id,
+                "question": record.question,
+                "answer": record.answer,
+                "framework": fw_name,
+                "completeness_score": record.completeness_score,
+                "missing_parts": json.loads(record.missing_parts) if record.missing_parts else [],
+                "suggestions": json.loads(record.suggestions) if record.suggestions else [],
+                "optimized_answer": record.optimized_answer,
+                "created_at": record.created_at.strftime("%Y-%m-%d %H:%M:%S") if record.created_at else None,
+            }
+            for record, fw_name in rows
+        ]
 
     async def growth_curve(self, user_id: int) -> dict:
-        """获取成长曲线"""
+        """获取成长曲线 — 按天聚合平均完整度分数"""
+        query = (
+            select(
+                func.date(MockAnswerRecord.created_at).label("date"),
+                func.avg(MockAnswerRecord.completeness_score).label("avg_score"),
+            )
+            .where(MockAnswerRecord.user_id == user_id)
+            .group_by(func.date(MockAnswerRecord.created_at))
+            .order_by(func.date(MockAnswerRecord.created_at))
+        )
+        result = await self.db.execute(query)
+        rows = result.all()
+
         return {
             "metric_type": "expression_completeness",
-            "data_points": [],
+            "data_points": [
+                {"date": str(row.date), "score": round(float(row.avg_score))}
+                for row in rows
+            ],
         }

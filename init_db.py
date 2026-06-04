@@ -10,7 +10,7 @@ from app.config import settings
 
 # 导入所有 Model，确保它们注册到 Base.metadata
 from app.models import admin, dashboard, diagnosis, interview  # noqa: F401
-from app.models import job_requirement, learning_path  # noqa: F401
+from app.models import job_requirement, learning_path, mock_answer  # noqa: F401
 from app.models import question, resume, user  # noqa: F401
 
 

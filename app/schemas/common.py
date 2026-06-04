@@ -7,14 +7,14 @@ from pydantic import BaseModel, Field
 T = TypeVar("T")
 
 
-class ApiResponse(BaseModel, Generic[T]):
-    """统一响应包装"""
+class ApiResponse(BaseModel):
+    """统一响应包装（非泛型，避免 OpenAPI anyOf 兼容性问题）"""
     code: int = 0
     message: str = "ok"
-    data: T | None = None
+    data: Any = None
 
     @classmethod
-    def ok(cls, data: T = None, message: str = "ok") -> "ApiResponse[T]":
+    def ok(cls, data: Any = None, message: str = "ok") -> "ApiResponse":
         return cls(code=0, message=message, data=data)
 
     @classmethod

@@ -1,5 +1,6 @@
 """认证服务：注册、登录、验证码、token 签发/刷新"""
 
+import logging
 import random
 import re
 import time
@@ -16,27 +17,42 @@ from app.security import (
     hash_password,
     verify_password,
 )
+from app.utils.code_store import code_store
+from app.utils.email import email_client
+from app.utils.sms import sms_client
 
-CODE_EXPIRE_SECONDS = 300  # 验证码 5 分钟有效
-_code_store: dict[str, tuple[str, float]] = {}  # account -> (code, expires_at)
+logger = logging.getLogger(__name__)
 
 
 def _generate_code() -> str:
     return f"{random.randint(100000, 999999)}"
 
 
-def _verify_and_consume_code(account: str, code: str) -> bool:
-    """校验验证码，匹配则删除并返回 True"""
-    entry = _code_store.get(account)
+# ---- 验证码存储（Redis 优先，内存兜底）----
+CODE_EXPIRE_SECONDS = 300
+_fallback_store: dict[str, tuple[str, float]] = {}
+
+
+async def _set_code(account: str, code: str) -> None:
+    if code_store:
+        await code_store.set_code(account, code)
+    else:
+        _fallback_store[account] = (code, time.time() + CODE_EXPIRE_SECONDS)
+
+
+async def _verify_and_consume_code(account: str, code: str) -> bool:
+    if code_store:
+        return await code_store.verify_and_consume(account, code)
+    entry = _fallback_store.get(account)
     if not entry:
         return False
     stored_code, expires_at = entry
     if time.time() > expires_at:
-        del _code_store[account]
+        del _fallback_store[account]
         return False
     if stored_code != code:
         return False
-    del _code_store[account]
+    del _fallback_store[account]
     return True
 
 
@@ -85,7 +101,7 @@ class AuthService:
         if result.scalar_one_or_none():
             raise ServiceException(40001, "该账号已注册")
 
-        if not _verify_and_consume_code(req.account, req.code):
+        if not await _verify_and_consume_code(req.account, req.code):
             raise ServiceException(40003, "验证码错误或已过期")
 
         user = User(
@@ -125,7 +141,7 @@ class AuthService:
         if not user:
             raise ServiceException(40102, "账号不存在，请先注册")
 
-        if not _verify_and_consume_code(req.account, req.code):
+        if not await _verify_and_consume_code(req.account, req.code):
             raise ServiceException(40003, "验证码错误或已过期")
 
         if not user.is_active:
@@ -150,10 +166,24 @@ class AuthService:
             raise ServiceException(40002, "code_type 必须为 register 或 login")
 
         code = _generate_code()
-        _code_store[req.account] = (code, time.time() + CODE_EXPIRE_SECONDS)
-        print(f"\n  [DEV] 验证码已发送到 {req.account}，验证码为: {code}\n", flush=True)
-        return {"account": req.account, "sent": True, "code": code}  # TODO: 正式上线前移除 code 字段
->>>>>>> dev_v1.0_zhuyufan
+        await _set_code(req.account, code)
+
+        is_phone = self._is_phone(req.account)
+        is_email = self._is_email(req.account)
+
+        if is_phone and sms_client:
+            sent = await sms_client.send_code(req.account, code)
+            if not sent:
+                raise ServiceException(50000, "短信发送失败，请稍后重试")
+        elif is_email and email_client:
+            sent = await email_client.send_code(req.account, code)
+            if not sent:
+                raise ServiceException(50000, "邮件发送失败，请稍后重试")
+        else:
+            # 开发环境兜底：打印到控制台
+            logger.warning(f"[DEV] 验证码已发送到 {req.account}，验证码为: {code}")
+
+        return {"account": req.account, "sent": True}
 
     # ------------------------------------------------------------------
     # 刷新 Token
