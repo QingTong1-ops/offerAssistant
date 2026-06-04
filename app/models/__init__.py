@@ -6,6 +6,7 @@ from app.models.dashboard import GrowthMetric
 from app.models.diagnosis import DiagnosisDetail, DiagnosisRecord
 from app.models.interview import InterviewFramework, InterviewMessage, InterviewRecord
 from app.models.job_requirement import JobRequirement
+from app.models.mock_answer import MockAnswerRecord
 from app.models.learning_path import LearningPath, LearningResource, PathTask
 from app.models.question import Question, UserAnswer, WrongQuestion
 from app.models.resume import ResumeDraft, ResumeSection
@@ -21,6 +22,7 @@ __all__ = [
     "InterviewMessage",
     "InterviewRecord",
     "JobRequirement",
+    "MockAnswerRecord",
     "LearningPath",
     "LearningResource",
     "PathTask",

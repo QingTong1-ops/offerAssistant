@@ -1,9 +1,12 @@
 """全局配置：从 .env 读取数据库、JWT、LLM、服务器等配置"""
 
 import os
+from pathlib import Path
 from dotenv import load_dotenv
 
-load_dotenv()
+_base_dir = Path(__file__).resolve().parent.parent
+load_dotenv(_base_dir / ".env")
+load_dotenv(_base_dir / ".env.secret", override=True)
 
 
 class Settings:
