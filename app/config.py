@@ -7,6 +7,7 @@ from dotenv import load_dotenv
 _base_dir = Path(__file__).resolve().parent.parent
 load_dotenv(_base_dir / ".env")
 load_dotenv(_base_dir / ".env.secret", override=True)
+load_dotenv(_base_dir / ".env.local", override=True)
 
 
 class Settings:
