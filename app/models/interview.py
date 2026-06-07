@@ -29,6 +29,7 @@ class InterviewRecord(Base):
         "InterviewMessage",
         back_populates="record",
         order_by="InterviewMessage.sequence",
+        cascade="all, delete-orphan",
     )
 
 
