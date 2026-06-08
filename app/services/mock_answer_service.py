@@ -1,12 +1,12 @@
 """面试答题训练服务：STAR/DPPS 框架完整性检测、缺失环节标注、话术优化建议（AI 驱动）"""
 
 import json
-from datetime import datetime, timedelta
 
-from sqlalchemy import select, and_, func
+from sqlalchemy import select, func, or_
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.interview import InterviewFramework
+from app.models.mock_answer import MockAnswerRecord
 from app.utils.llm import get_llm
 
 
@@ -14,9 +14,17 @@ class MockAnswerService:
     def __init__(self, db: AsyncSession):
         self.db = db
 
+    # ------------------------------------------------------------------
+    # 框架
+    # ------------------------------------------------------------------
     async def list_frameworks(self) -> list[dict]:
         """获取答题框架列表"""
-        query = select(InterviewFramework).where(InterviewFramework.is_active == True)
+        query = select(InterviewFramework).where(
+            or_(
+                InterviewFramework.is_active == True,  # noqa: E712
+                InterviewFramework.is_active == None,  # noqa: E711
+            )
+        )
         result = await self.db.execute(query)
         frameworks = result.scalars().all()
 
@@ -30,39 +38,40 @@ class MockAnswerService:
             for fw in frameworks
         ]
 
+    async def _resolve_framework(
+        self, framework_name: str
+    ) -> dict | None:
+        """根据名称查找框架（三级匹配：精确 → 包含 → 大小写不敏感）"""
+        frameworks = await self.list_frameworks()
+
+        for fw in frameworks:
+            if fw["name"] == framework_name:
+                return fw
+        for fw in frameworks:
+            if framework_name in fw["name"] or fw["name"] in framework_name:
+                return fw
+        upper = framework_name.upper()
+        for fw in frameworks:
+            if upper in fw["name"].upper():
+                return fw
+        return None
+
+    # ------------------------------------------------------------------
+    # 评估
+    # ------------------------------------------------------------------
     async def evaluate(
         self, user_id: int, question: str, framework: str, answer: str
     ) -> dict:
-        """AI评估回答的框架完整度"""
-        frameworks = await self.list_frameworks()
-        framework_info = None
-        
-        # 精确匹配
-        for fw in frameworks:
-            if fw["name"] == framework:
-                framework_info = fw
-                break
-        
-        # 包含匹配（如 "STAR" 匹配 "STAR 法则"）
-        if not framework_info:
-            for fw in frameworks:
-                if framework in fw["name"] or fw["name"] in framework:
-                    framework_info = fw
-                    break
-        
-        # 大小写不敏感匹配
-        if not framework_info:
-            framework_upper = framework.upper()
-            for fw in frameworks:
-                if framework_upper in fw["name"].upper():
-                    framework_info = fw
-                    break
+        """AI 评估回答的框架完整度，并持久化记录"""
+        framework_info = await self._resolve_framework(framework)
 
         if not framework_info:
             raise ValueError(f"框架 {framework} 不存在")
 
         steps = framework_info["steps"]
-        steps_str = "\n".join([f"{i+1}. {step}" for i, step in enumerate(steps)])
+        steps_str = "\n".join(
+            [f"{i + 1}. {step}" for i, step in enumerate(steps)]
+        )
 
         llm = get_llm(streaming=False)
 
@@ -107,15 +116,80 @@ class MockAnswerService:
                 "optimized_answer": answer,
             }
 
+        # 持久化
+        record = MockAnswerRecord(
+            user_id=user_id,
+            framework_id=framework_info["id"],
+            question=question,
+            answer=answer,
+            completeness_score=result["completeness_score"],
+            missing_parts=json.dumps(
+                result.get("missing_parts", []), ensure_ascii=False
+            ),
+            suggestions=json.dumps(
+                result.get("suggestions", []), ensure_ascii=False
+            ),
+            optimized_answer=result.get("optimized_answer", ""),
+        )
+        self.db.add(record)
+        await self.db.commit()
+
         return result
 
+    # ------------------------------------------------------------------
+    # 历史
+    # ------------------------------------------------------------------
     async def history(self, user_id: int) -> list[dict]:
-        """获取历史模拟答题记录"""
-        return []
+        """获取历史模拟答题记录（按时间倒序）"""
+        query = (
+            select(MockAnswerRecord, InterviewFramework.name)
+            .join(
+                InterviewFramework,
+                MockAnswerRecord.framework_id == InterviewFramework.id,
+            )
+            .where(MockAnswerRecord.user_id == user_id)
+            .order_by(MockAnswerRecord.created_at.desc())
+        )
+        result = await self.db.execute(query)
+        rows = result.all()
 
+        return [
+            {
+                "id": record.id,
+                "question": record.question,
+                "framework": framework_name,
+                "answer": record.answer,
+                "completeness_score": record.completeness_score,
+                "created_at": record.created_at.isoformat()
+                if record.created_at
+                else "",
+            }
+            for record, framework_name in rows
+        ]
+
+    # ------------------------------------------------------------------
+    # 成长曲线
+    # ------------------------------------------------------------------
     async def growth_curve(self, user_id: int) -> dict:
-        """获取成长曲线"""
+        """获取表达完整度成长曲线（按日期聚合平均分）"""
+        query = (
+            select(
+                func.date(MockAnswerRecord.created_at).label("date"),
+                func.avg(MockAnswerRecord.completeness_score).label("avg"),
+            )
+            .where(MockAnswerRecord.user_id == user_id)
+            .group_by(func.date(MockAnswerRecord.created_at))
+            .order_by(func.date(MockAnswerRecord.created_at).asc())
+        )
+        result = await self.db.execute(query)
+        rows = result.all()
+
+        data_points = [
+            {"date": str(row.date), "value": round(row.avg)}
+            for row in rows
+        ]
+
         return {
             "metric_type": "expression_completeness",
-            "data_points": [],
+            "data_points": data_points,
         }
