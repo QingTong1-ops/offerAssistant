@@ -56,12 +56,14 @@ class ChatRequest(BaseModel):
     resume_text: str
     history: list[ChatMessage]
     user_message: str
+    session_id: str | None = None  # Agent 会话 ID（可选，用于关联 start 创建的会话）
 
 
 class EndInterviewRequest(BaseModel):
     resume_text: str
     history: list[ChatMessage]
     resume_file_name: str | None = None
+    session_id: str | None = None  # Agent 会话 ID（可选）
 
 
 class InterviewRecordResponse(BaseModel):

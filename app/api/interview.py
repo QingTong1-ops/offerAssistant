@@ -33,10 +33,15 @@ async def interview_start(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """根据简历生成面试官开场白（SSE 流式）"""
+    """根据简历生成面试官开场白（SSE 流式 + Agent）
+
+    返回的 SSE 流首条消息包含 session_id 字段，
+    前端应在后续 /chat 和 /end 请求中回传该 session_id
+    以保持面试会话连续性。
+    """
     service = InterviewService(db)
     return StreamingResponse(
-        service.generate_start(req.resume_text),
+        service.generate_start(req.resume_text, user_id=current_user.id),
         media_type="text/event-stream",
     )
 
@@ -47,10 +52,16 @@ async def interview_chat(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """流式回复面试官的下一个问题（SSE 流式）"""
+    """流式回复面试官的下一个问题（SSE 流式 + Agent）"""
     service = InterviewService(db)
     return StreamingResponse(
-        service.chat(req.resume_text, req.history, req.user_message),
+        service.chat(
+            req.resume_text,
+            req.history,
+            req.user_message,
+            user_id=current_user.id,
+            session_id=req.session_id,
+        ),
         media_type="text/event-stream",
     )
 
@@ -61,10 +72,16 @@ async def interview_end(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """结束面试并生成结构化评估报告（SSE 流式）"""
+    """结束面试并生成结构化评估报告（SSE 流式 + Agent）"""
     service = InterviewService(db)
     return StreamingResponse(
-        service.end_interview(req.resume_text, req.history, current_user.id, req.resume_file_name),
+        service.end_interview(
+            req.resume_text,
+            req.history,
+            current_user.id,
+            req.resume_file_name,
+            session_id=req.session_id,
+        ),
         media_type="text/event-stream",
     )
 

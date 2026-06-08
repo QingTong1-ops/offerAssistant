@@ -12,7 +12,7 @@ from app.config import settings
 # 导入所有 Model，确保它们注册到 Base.metadata
 from app.models import admin, community, dashboard, diagnosis, feedback  # noqa: F401
 from app.models import interview, job_requirement, learning_path, mock_answer  # noqa: F401
-from app.models import question, resume, user  # noqa: F401
+from app.models import question, resume, user, user_interview_profile  # noqa: F401
 
 
 async def init_db():
