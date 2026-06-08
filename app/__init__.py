@@ -8,6 +8,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.responses import Response
 
 from app.api import routers
+from app.database import Base, engine
 
 
 def create_app() -> FastAPI:
@@ -63,6 +64,12 @@ def create_app() -> FastAPI:
     # 注册所有路由
     for router in routers:
         app.include_router(router, prefix="/api")
+
+    # 启动时自动建表（幂等：表已存在则跳过）
+    @app.on_event("startup")
+    async def startup():
+        async with engine.begin() as conn:
+            await conn.run_sync(Base.metadata.create_all)
 
     @app.get("/health")
     def health():
