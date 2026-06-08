@@ -1,6 +1,20 @@
 """简历优化 Schema：草稿、段落、润色、风险检测"""
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+
+class ResumeDraftCreateRequest(BaseModel):
+    version: str | None = Field(None, description="版本号，如 V1.0")
+
+
+class ResumeSectionUpdateRequest(BaseModel):
+    section_type: str | None = None
+    star_s: str | None = None
+    star_t: str | None = None
+    star_a: str | None = None
+    star_r: str | None = None
+    original_text: str | None = None
+    order_index: int | None = None
 
 
 class ResumeOptimizeRequest(BaseModel):
