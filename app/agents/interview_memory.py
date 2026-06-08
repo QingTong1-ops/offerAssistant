@@ -17,6 +17,9 @@ class InterviewSessionMemory:
     max_window_size: int = 8
     conversation_window: list[dict] = field(default_factory=list)
 
+    # 面试开始时间（用于20分钟时长控制）
+    start_time: datetime | None = None
+
     # 结构化摘要（每轮更新，注入下一轮 system prompt）
     session_state: dict = field(default_factory=lambda: {
         "asked_questions": [],       # [{"id": None, "topic": "Redis", "text": "..."}]
@@ -27,6 +30,7 @@ class InterviewSessionMemory:
         "follow_up_count": 0,        # 当前题追问次数
         "round_count": 0,            # 当前阶段已完成轮次
         "phase_rounds": {},          # 每个阶段的轮次计数
+        "self_intro_done": False,    # 是否已完成自我介绍
     })
 
     def add_exchange(self, role: str, content: str) -> None:
@@ -35,6 +39,36 @@ class InterviewSessionMemory:
         # 超过窗口大小时丢弃最早的
         if len(self.conversation_window) > self.max_window_size * 2:
             self.conversation_window = self.conversation_window[-(self.max_window_size * 2):]
+
+    # ── 时长控制 ──────────────────────────────────────────────────
+
+    def elapsed_seconds(self) -> float:
+        """返回从面试开始到现在的秒数"""
+        if self.start_time is None:
+            return 0.0
+        return (datetime.now() - self.start_time).total_seconds()
+
+    def elapsed_minutes(self) -> float:
+        """返回从面试开始到现在的分钟数"""
+        return self.elapsed_seconds() / 60.0
+
+    def is_time_up(self) -> bool:
+        """面试时长是否已到上限（>= 18分钟，预留2分钟收尾）"""
+        return self.elapsed_minutes() >= 18.0
+
+    def time_status(self) -> str:
+        """返回时长状态描述，供 prompt 注入"""
+        if self.start_time is None:
+            return "面试刚开始"
+        mins = self.elapsed_minutes()
+        if mins >= 18:
+            return f"已进行 {mins:.0f} 分钟，已到面试尾声，本轮回答结束后不再提新问题，直接收尾总结"
+        elif mins >= 12:
+            return f"已进行 {mins:.0f} 分钟，注意控制节奏，准备收尾"
+        elif mins >= 6:
+            return f"已进行 {mins:.0f} 分钟，面试进行中"
+        else:
+            return f"已进行 {mins:.0f} 分钟"
 
     def add_question(self, topic: str, text: str, question_id: int | None = None) -> None:
         """记录已问题目，防止重复"""
@@ -114,6 +148,8 @@ class InterviewSessionMemory:
             "score_trend": str(score_trend) if score_trend else "（暂无）",
             "remaining_rounds": self._remaining_rounds(),
             "follow_up_count": self.session_state["follow_up_count"],
+            "time_status": self.time_status(),
+            "is_time_up": self.is_time_up(),
         }
 
     def _remaining_rounds(self) -> int:

@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+from datetime import datetime
 from typing import AsyncGenerator
 
 from langchain.agents import AgentExecutor, create_tool_calling_agent
@@ -24,6 +25,26 @@ from app.models.user_interview_profile import UserInterviewProfile
 from app.utils.llm import get_llm
 
 logger = logging.getLogger(__name__)
+
+# ── 输出清洗 ────────────────────────────────────────────────────
+
+import re as _re
+
+_PHASE_TAG_PATTERN = _re.compile(r"\s*\[PHASE:\w+\]\s*$", _re.MULTILINE)
+_MARKDOWN_BOLD_PATTERN = _re.compile(r"\*\*(.+?)\*\*")
+
+
+def _clean_output(text: str) -> str:
+    """清洗 Agent 输出：移除 [PHASE:xxx] 标记、转换 Markdown 加粗为纯文本"""
+    # 移除行末的 [PHASE:xxx]
+    text = _PHASE_TAG_PATTERN.sub("", text)
+    # 移除行中的 [PHASE:xxx]
+    text = text.replace("[PHASE:opening]", "").replace("[PHASE:technical_basic]", "")
+    text = text.replace("[PHASE:technical_deep]", "").replace("[PHASE:project_experience]", "")
+    text = text.replace("[PHASE:behavioral]", "").replace("[PHASE:closing]", "")
+    # 转换 **text** → text
+    text = _MARKDOWN_BOLD_PATTERN.sub(r"\1", text)
+    return text.strip()
 
 
 class InterviewAgent:
@@ -146,6 +167,7 @@ class InterviewAgent:
             phase_description=self.memory.phase_description(),
             remaining_rounds=ctx["remaining_rounds"],
             difficulty_level=ctx["difficulty_level"],
+            time_status=ctx["time_status"],
             user_profile=profile_text,
             asked_questions=ctx["asked_questions"],
             weak_points=ctx["weak_points"],
@@ -199,6 +221,9 @@ class InterviewAgent:
         使用独立 LLM 调用生成开场白（不走 Agent，开场不需要工具），
         同时加载长期画像为后续对话做准备。
         """
+        # 记录面试开始时间
+        self.memory.start_time = datetime.now()
+
         # 加载长期画像
         await self._load_profile()
 
@@ -216,6 +241,9 @@ class InterviewAgent:
             if token:
                 full_response += token
                 yield f"data: {json.dumps({'token': token}, ensure_ascii=False)}\n\n"
+
+        # 清洗后存入记忆
+        full_response = _clean_output(full_response)
 
         # 记录开场白到记忆
         self.memory.add_exchange("assistant", full_response)
@@ -238,6 +266,17 @@ class InterviewAgent:
 
         # 记录用户消息
         self.memory.add_exchange("user", user_message)
+
+        # ── 时长检查：超时则生成收尾消息，不再提问 ──
+        if self.memory.is_time_up():
+            closing_msg = await self._generate_time_up_closing(user_message, history)
+            closing_msg = _clean_output(closing_msg)
+            self.memory.add_exchange("assistant", closing_msg)
+            for char in closing_msg:
+                yield f"data: {json.dumps({'token': char}, ensure_ascii=False)}\n\n"
+                await asyncio.sleep(0)
+            yield "data: [DONE]\n\n"
+            return
 
         # 获取 executor
         executor = self._get_executor()
@@ -267,6 +306,9 @@ class InterviewAgent:
             # 降级：直接用 LLM 回复
             full_response = await self._fallback_chat(chat_history, user_message)
 
+        # 清洗输出（移除 [PHASE:xxx] 和 **markdown**）
+        full_response = _clean_output(full_response)
+
         # SSE 流式输出最终响应
         for char in full_response:
             yield f"data: {json.dumps({'token': char}, ensure_ascii=False)}\n\n"
@@ -279,6 +321,33 @@ class InterviewAgent:
         await self._extract_and_update_state(user_message, full_response)
 
         yield "data: [DONE]\n\n"
+
+    async def _generate_time_up_closing(self, user_message: str, history: list) -> str:
+        """面试时间到，生成收尾消息（不调用 Agent，轻量 LLM 调用）"""
+        # 简单评价最后一条回答
+        recent_q = ""
+        for msg in reversed(history[-4:]):
+            if msg.role == "assistant":
+                recent_q = msg.content[-200:]
+                break
+
+        prompt = f"""你是一位技术面试官。本次 20 分钟面试时间已到，请在候选人回答完最后一个问题后，做简短收尾。
+
+候选人最后的回答：{user_message[:500]}
+上一道题（供参考）：{recent_q}
+
+请生成一段收尾语（80-120字）：
+1. 对候选人最后的回答给予1-2句简短肯定和鼓励
+2. 说明 20 分钟面试时间已到
+3. 建议候选人点击"结束面试"按钮获取完整评估报告
+4. 语气专业、友善、鼓励
+
+只输出收尾语本身，不要加任何标记。"""
+
+        llm = get_llm(streaming=False)
+        llm.temperature = 0.7
+        response = await llm.ainvoke(prompt)
+        return response.content if hasattr(response, "content") else str(response)
 
     async def _fallback_chat(self, chat_history: list, user_message: str) -> str:
         """降级策略：不使用 Agent，直接调 LLM"""
