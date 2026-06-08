@@ -52,6 +52,13 @@ class ResumeService:
         self.db.add(draft)
         await self.db.commit()
         await self.db.refresh(draft)
+        # 重新加载以预取 sections 关系，避免 _draft_to_response 中触发惰性加载
+        result = await self.db.execute(
+            select(ResumeDraft)
+            .where(ResumeDraft.id == draft.id)
+            .options(selectinload(ResumeDraft.sections))
+        )
+        draft = result.scalar_one()
         return self._draft_to_response(draft)
 
     # ------------------------------------------------------------------
