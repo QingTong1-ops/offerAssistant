@@ -5,6 +5,7 @@ from app.api.diagnosis import router as diagnosis_router
 from app.api.interview import router as interview_router
 from app.api.job_requirement import admin_router as admin_jr_router
 from app.api.job_requirement import router as job_requirement_router
+from app.api.learning_path import resource_router as learning_resource_router
 from app.api.learning_path import router as learning_path_router
 from app.api.mock_answer import router as mock_answer_router
 from app.api.question import admin_router as admin_question_router
@@ -19,6 +20,7 @@ routers = [
     diagnosis_router,
     job_requirement_router,
     learning_path_router,
+    learning_resource_router,
     mock_answer_router,
     question_router,
     interview_router,
