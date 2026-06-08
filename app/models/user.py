@@ -26,6 +26,10 @@ class User(Base):
     learning_paths = relationship("LearningPath", back_populates="user")
     interview_records = relationship("InterviewRecord", back_populates="user")
     resume_drafts = relationship("ResumeDraft", back_populates="user")
+    feedbacks = relationship("Feedback", back_populates="user")
+    posts = relationship("Post", back_populates="user")
+    comments = relationship("Comment", back_populates="user")
+    post_likes = relationship("PostLike", back_populates="user")
 
 
 class UserProfile(Base):

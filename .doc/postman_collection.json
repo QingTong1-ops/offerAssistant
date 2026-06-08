@@ -285,6 +285,33 @@
           ]
         },
         {
+          "name": "上传头像",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "选择图片文件 (JPG/PNG/GIF/WebP, 最大 2MB)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/user/avatar",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "user", "avatar"]
+            },
+            "description": "上传用户头像。Content-Type: multipart/form-data。支持 JPG/PNG/GIF/WebP，最大 2MB。"
+          },
+          "response": []
+        },
+        {
           "name": "获取脱敏资料",
           "request": {
             "method": "GET",
@@ -479,19 +506,17 @@
           "request": {
             "method": "POST",
             "header": [
-              {"key": "Content-Type", "value": "application/json"},
               {"key": "Authorization", "value": "Bearer {{token}}"}
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"diagnosis_report_id\": 1\n}"
-            },
             "url": {
-              "raw": "{{baseUrl}}/api/learning-paths/generate",
+              "raw": "{{baseUrl}}/api/learning-paths/generate?diagnosis_id={{diagnosisId}}",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "learning-paths", "generate"]
+              "path": ["api", "learning-paths", "generate"],
+              "query": [
+                {"key": "diagnosis_id", "value": "{{diagnosisId}}"}
+              ]
             },
-            "description": "基于诊断报告 AI 生成个性化学习路径"
+            "description": "基于诊断报告 AI 生成个性化学习路径。`diagnosis_id` 为必填 query 参数。"
           },
           "response": [
             {
@@ -1076,9 +1101,9 @@
               {"key": "Authorization", "value": "Bearer {{token}}"}
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/resume/drafts/1",
+              "raw": "{{baseUrl}}/api/resume/drafts/{{draftId}}",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "resume", "drafts", "1"]
+              "path": ["api", "resume", "drafts", "{{draftId}}"]
             },
             "description": "获取某份草稿详情（含所有段落）"
           },
@@ -1095,6 +1120,27 @@
           ]
         },
         {
+          "name": "新建段落 (section_id=0)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"section_type\": \"project\",\n  \"star_s\": \"在腾讯实习期间负责订单系统优化\",\n  \"star_t\": \"需要将查询延迟从 500ms 降低到 50ms\",\n  \"star_a\": \"引入 Redis 缓存层并重构 SQL\",\n  \"star_r\": \"延迟降至 35ms，QPS 提升 10 倍\",\n  \"original_text\": \"我在腾讯做了订单系统优化\",\n  \"order_index\": 0\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/resume/drafts/{{draftId}}/sections/0",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "resume", "drafts", "{{draftId}}", "sections", "0"]
+            },
+            "description": "新建段落：section_id=0 表示创建新段落。section_type 必填，可选值: basic_info / education / project / skill / certificate"
+          },
+          "response": []
+        },
+        {
           "name": "更新段落",
           "request": {
             "method": "PUT",
@@ -1107,11 +1153,11 @@
               "raw": "{\n  \"star_s\": \"在腾讯实习期间负责订单系统优化\",\n  \"star_t\": \"需要将查询延迟从 500ms 降低到 50ms\",\n  \"star_a\": \"引入 Redis 缓存层并重构 SQL\",\n  \"star_r\": \"延迟降至 35ms，QPS 提升 10 倍\",\n  \"original_text\": \"我在腾讯做了订单系统优化\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/resume/drafts/1/sections/1",
+              "raw": "{{baseUrl}}/api/resume/drafts/{{draftId}}/sections/{{sectionId}}",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "resume", "drafts", "1", "sections", "1"]
+              "path": ["api", "resume", "drafts", "{{draftId}}", "sections", "{{sectionId}}"]
             },
-            "description": "更新简历草稿中某个段落的 STAR 内容"
+            "description": "更新简历草稿中某个已有段落的 STAR 内容"
           },
           "response": []
         },
@@ -1128,9 +1174,9 @@
               "raw": "{\n  \"star_s\": \"在腾讯实习期间负责订单系统优化\",\n  \"star_t\": \"需要将查询延迟从 500ms 降低到 50ms\",\n  \"star_a\": \"引入 Redis 缓存层并重构 SQL\",\n  \"star_r\": \"延迟降至 35ms，QPS 提升 10 倍\",\n  \"original_text\": \"我在腾讯做了订单系统优化\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/resume/drafts/1/sections/1/optimize",
+              "raw": "{{baseUrl}}/api/resume/drafts/{{draftId}}/sections/{{sectionId}}/optimize",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "resume", "drafts", "1", "sections", "1", "optimize"]
+              "path": ["api", "resume", "drafts", "{{draftId}}", "sections", "{{sectionId}}", "optimize"]
             },
             "description": "使用 AI 对简历段落进行专业润色，将原始描述优化为 STAR 法则表达"
           },
@@ -1154,9 +1200,9 @@
               {"key": "Authorization", "value": "Bearer {{token}}"}
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/resume/drafts/1/sections/1/risk-check",
+              "raw": "{{baseUrl}}/api/resume/drafts/{{draftId}}/sections/{{sectionId}}/risk-check",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "resume", "drafts", "1", "sections", "1", "risk-check"]
+              "path": ["api", "resume", "drafts", "{{draftId}}", "sections", "{{sectionId}}", "risk-check"]
             },
             "description": "对简历段落进行风险检测（如过度夸大、敏感信息泄露等）"
           },
@@ -1180,11 +1226,11 @@
               {"key": "Authorization", "value": "Bearer {{token}}"}
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/resume/drafts/1/export",
+              "raw": "{{baseUrl}}/api/resume/drafts/{{draftId}}/export",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "resume", "drafts", "1", "export"]
+              "path": ["api", "resume", "drafts", "{{draftId}}", "export"]
             },
-            "description": "导出简历草稿为 PDF 文件"
+            "description": "导出简历草稿，将所有段落内容整合输出并标记草稿为 finalized 状态"
           },
           "response": []
         }
@@ -1271,6 +1317,566 @@
               "body": "{\n  \"code\": 0,\n  \"message\": \"ok\",\n  \"data\": {\n    \"current_path_id\": 1,\n    \"current_week\": 3,\n    \"total_weeks\": 8,\n    \"completed_tasks\": 12,\n    \"total_tasks\": 32\n  }\n}"
             }
           ]
+        }
+      ]
+    },
+    {
+      "name": "用户反馈",
+      "description": "提交反馈、查看反馈历史。管理员可处理反馈。",
+      "item": [
+        {
+          "name": "提交反馈",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"type\": \"bug\",\n  \"title\": \"AI面试页面偶尔白屏\",\n  \"content\": \"在面试过程中切换到浏览器其他标签页再切回来，页面就白了，需要刷新才能恢复。\",\n  \"images\": [\"https://example.com/screenshot1.png\"],\n  \"app_version\": \"1.2.0\",\n  \"device_info\": \"Mac Chrome 120\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/feedback",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "feedback"]
+            },
+            "description": "提交用户反馈。type: bug/feature/experience/other"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [{"key": "Content-Type", "value": "application/json"}],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"功能开发中\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "我的反馈列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/feedback?page=1&size=20&type=bug&status=pending",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "feedback"],
+              "query": [
+                {"key": "page", "value": "1"},
+                {"key": "size", "value": "20"},
+                {"key": "type", "value": "bug", "disabled": true},
+                {"key": "status", "value": "pending", "disabled": true}
+              ]
+            },
+            "description": "查看当前用户提交的反馈列表，支持按类型和状态筛选"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [{"key": "Content-Type", "value": "application/json"}],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"功能开发中\",\n  \"data\": {\n    \"items\": [],\n    \"total\": 0,\n    \"page\": 1,\n    \"size\": 20\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "反馈详情",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/feedback/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "feedback", "1"]
+            },
+            "description": "查看指定反馈的详情（仅限自己的反馈）"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 全部反馈列表",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/feedback?page=1&size=20&type=&status=pending&keyword=",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "feedback"],
+              "query": [
+                {"key": "page", "value": "1"},
+                {"key": "size", "value": "20"},
+                {"key": "type", "value": "", "disabled": true},
+                {"key": "status", "value": "pending", "disabled": true},
+                {"key": "keyword", "value": "", "disabled": true}
+              ]
+            },
+            "description": "管理员查看所有用户反馈，支持多条件筛选和关键词搜索"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 反馈详情",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/feedback/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "feedback", "1"]
+            },
+            "description": "管理员查看指定反馈详情"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 更新反馈状态",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"status\": \"reviewing\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/feedback/1/status",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "feedback", "1", "status"]
+            },
+            "description": "管理员更新反馈处理状态。status: pending/reviewing/resolved/declined/duplicate"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 回复反馈",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reply\": \"感谢反馈，此问题已在新版本中修复，请更新后验证。\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/feedback/1/reply",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "feedback", "1", "reply"]
+            },
+            "description": "管理员回复用户反馈，自动将状态改为 reviewing"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 反馈统计",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/feedback/stats/summary",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "feedback", "stats", "summary"]
+            },
+            "description": "获取反馈统计数据（各状态数量、各类型数量）"
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "社区",
+      "description": "帖子、评论、点赞、分类。公开接口无需认证，发帖/评论/点赞需要登录。\n\n管理员接口使用 `{{adminToken}}`。",
+      "item": [
+        {
+          "name": "分类列表",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/community/categories",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "community", "categories"]
+            },
+            "description": "获取所有激活的帖子分类，无需认证"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [{"key": "Content-Type", "value": "application/json"}],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"功能开发中\",\n  \"data\": []\n}"
+            }
+          ]
+        },
+        {
+          "name": "发帖",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"category_id\": 1,\n  \"title\": \"我的面试经验分享\",\n  \"content\": \"分享一下最近的面试经历，希望对大家有帮助...\",\n  \"images\": []\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/community/posts",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "community", "posts"]
+            },
+            "description": "创建新帖子，需要登录"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [{"key": "Content-Type", "value": "application/json"}],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"功能开发中\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "帖子列表",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/community/posts?page=1&size=20&category_id=1&sort=latest&keyword=",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "community", "posts"],
+              "query": [
+                {"key": "page", "value": "1"},
+                {"key": "size", "value": "20"},
+                {"key": "category_id", "value": "1", "disabled": true},
+                {"key": "sort", "value": "latest"},
+                {"key": "keyword", "value": "", "disabled": true}
+              ]
+            },
+            "description": "帖子列表（公开）。sort: latest（最新）/ hot（热门）。支持按分类和关键词筛选。"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [{"key": "Content-Type", "value": "application/json"}],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"功能开发中\",\n  \"data\": {\n    \"items\": [],\n    \"total\": 0,\n    \"page\": 1,\n    \"size\": 20\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "帖子详情",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}", "disabled": true}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/community/posts/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "community", "posts", "1"]
+            },
+            "description": "帖子详情（公开）。携带 token 时返回当前用户点赞状态。"
+          },
+          "response": []
+        },
+        {
+          "name": "编辑帖子",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"title\": \"更新后的标题\",\n  \"content\": \"更新后的内容...\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/community/posts/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "community", "posts", "1"]
+            },
+            "description": "编辑自己的帖子，只需传需要修改的字段"
+          },
+          "response": []
+        },
+        {
+          "name": "删除帖子",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/community/posts/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "community", "posts", "1"]
+            },
+            "description": "软删除自己的帖子"
+          },
+          "response": []
+        },
+        {
+          "name": "点赞/取消点赞",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/community/posts/1/like",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "community", "posts", "1", "like"]
+            },
+            "description": "点赞或取消点赞帖子（toggle 语义）。已点赞则取消，未点赞则点赞。"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [{"key": "Content-Type", "value": "application/json"}],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"功能开发中\",\n  \"data\": {\n    \"liked\": false,\n    \"like_count\": 0\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "发表评论",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"content\": \"感谢分享，学到很多！\",\n  \"parent_id\": null\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/community/posts/1/comments",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "community", "posts", "1", "comments"]
+            },
+            "description": "发表评论。parent_id 不为空时表示回复某条评论。"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [{"key": "Content-Type", "value": "application/json"}],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"功能开发中\",\n  \"data\": null\n}"
+            }
+          ]
+        },
+        {
+          "name": "评论列表",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/community/posts/1/comments?page=1&size=20",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "community", "posts", "1", "comments"],
+              "query": [
+                {"key": "page", "value": "1"},
+                {"key": "size", "value": "20"}
+              ]
+            },
+            "description": "获取帖子的评论列表（公开）"
+          },
+          "response": [
+            {
+              "name": "成功",
+              "status": "OK",
+              "code": 200,
+              "header": [{"key": "Content-Type", "value": "application/json"}],
+              "body": "{\n  \"code\": 0,\n  \"message\": \"功能开发中\",\n  \"data\": {\n    \"items\": [],\n    \"total\": 0,\n    \"page\": 1,\n    \"size\": 20\n  }\n}"
+            }
+          ]
+        },
+        {
+          "name": "删除评论",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/community/comments/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "community", "comments", "1"]
+            },
+            "description": "软删除自己的评论"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 创建分类",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"面经分享\",\n  \"description\": \"分享校招/社招面试经历与心得\",\n  \"sort_order\": 1\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/community/categories",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "community", "categories"]
+            },
+            "description": "管理员创建帖子分类"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 编辑分类",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"技术讨论\",\n  \"description\": \"技术问题交流与学习\",\n  \"sort_order\": 2\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/community/categories/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "community", "categories", "1"]
+            },
+            "description": "管理员编辑帖子分类"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 删除分类",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/community/categories/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "community", "categories", "1"]
+            },
+            "description": "管理员删除帖子分类"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 删除帖子（强制）",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"reason\": \"内容违规，包含不当言论\"\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/community/posts/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "community", "posts", "1"]
+            },
+            "description": "管理员强制删除帖子（附带删除原因）"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 置顶/取消置顶",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/community/posts/1/pin",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "community", "posts", "1", "pin"]
+            },
+            "description": "管理员切换帖子置顶状态（toggle）"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 精华/取消精华",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/community/posts/1/essence",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "community", "posts", "1", "essence"]
+            },
+            "description": "管理员切换帖子精华状态（toggle）"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 全部帖子（含已删）",
+          "request": {
+            "method": "GET",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/community/posts?page=1&size=20&is_deleted=false",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "community", "posts"],
+              "query": [
+                {"key": "page", "value": "1"},
+                {"key": "size", "value": "20"},
+                {"key": "is_deleted", "value": "false", "disabled": true}
+              ]
+            },
+            "description": "管理员查看全部帖子列表，包括已删除的帖子"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 删除评论（强制）",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/community/comments/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "community", "comments", "1"]
+            },
+            "description": "管理员强制删除评论"
+          },
+          "response": []
         }
       ]
     },
@@ -1502,6 +2108,22 @@
               "path": ["api", "admin", "questions", "1"]
             },
             "description": "管理员更新指定题目信息，只需传需要修改的字段"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 删除题目",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/questions/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "questions", "1"]
+            },
+            "description": "管理员删除指定题目（软删除，标记 is_active=false）"
           },
           "response": []
         }
