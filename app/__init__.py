@@ -29,6 +29,7 @@ def create_app() -> FastAPI:
     (static_dir / "avatars").mkdir(parents=True, exist_ok=True)
     app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
 
+
     # 请求/响应日志中间件
     @app.middleware("http")
     async def log_middleware(request: Request, call_next):

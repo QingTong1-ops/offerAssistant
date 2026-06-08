@@ -1,5 +1,7 @@
 """题库 Schema：题目、答题、错题"""
 
+from datetime import datetime
+
 from pydantic import BaseModel
 
 
@@ -49,4 +51,7 @@ class WrongQuestionResponse(BaseModel):
     question_id: int
     total_attempts: int
     is_mastered: bool
-    last_attempt_at: str | None = None
+    last_attempt_at: datetime | None = None
+
+    class Config:
+        from_attributes = True
