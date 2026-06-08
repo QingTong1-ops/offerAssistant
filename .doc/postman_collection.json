@@ -285,6 +285,33 @@
           ]
         },
         {
+          "name": "上传头像",
+          "request": {
+            "method": "POST",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "formdata",
+              "formdata": [
+                {
+                  "key": "file",
+                  "type": "file",
+                  "src": "",
+                  "description": "选择图片文件 (JPG/PNG/GIF/WebP, 最大 2MB)"
+                }
+              ]
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/user/avatar",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "user", "avatar"]
+            },
+            "description": "上传用户头像。Content-Type: multipart/form-data。支持 JPG/PNG/GIF/WebP，最大 2MB。"
+          },
+          "response": []
+        },
+        {
           "name": "获取脱敏资料",
           "request": {
             "method": "GET",
@@ -479,19 +506,17 @@
           "request": {
             "method": "POST",
             "header": [
-              {"key": "Content-Type", "value": "application/json"},
               {"key": "Authorization", "value": "Bearer {{token}}"}
             ],
-            "body": {
-              "mode": "raw",
-              "raw": "{\n  \"diagnosis_report_id\": 1\n}"
-            },
             "url": {
-              "raw": "{{baseUrl}}/api/learning-paths/generate",
+              "raw": "{{baseUrl}}/api/learning-paths/generate?diagnosis_id={{diagnosisId}}",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "learning-paths", "generate"]
+              "path": ["api", "learning-paths", "generate"],
+              "query": [
+                {"key": "diagnosis_id", "value": "{{diagnosisId}}"}
+              ]
             },
-            "description": "基于诊断报告 AI 生成个性化学习路径"
+            "description": "基于诊断报告 AI 生成个性化学习路径。`diagnosis_id` 为必填 query 参数。"
           },
           "response": [
             {
@@ -1076,9 +1101,9 @@
               {"key": "Authorization", "value": "Bearer {{token}}"}
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/resume/drafts/1",
+              "raw": "{{baseUrl}}/api/resume/drafts/{{draftId}}",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "resume", "drafts", "1"]
+              "path": ["api", "resume", "drafts", "{{draftId}}"]
             },
             "description": "获取某份草稿详情（含所有段落）"
           },
@@ -1095,6 +1120,27 @@
           ]
         },
         {
+          "name": "新建段落 (section_id=0)",
+          "request": {
+            "method": "PUT",
+            "header": [
+              {"key": "Content-Type", "value": "application/json"},
+              {"key": "Authorization", "value": "Bearer {{token}}"}
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"section_type\": \"project\",\n  \"star_s\": \"在腾讯实习期间负责订单系统优化\",\n  \"star_t\": \"需要将查询延迟从 500ms 降低到 50ms\",\n  \"star_a\": \"引入 Redis 缓存层并重构 SQL\",\n  \"star_r\": \"延迟降至 35ms，QPS 提升 10 倍\",\n  \"original_text\": \"我在腾讯做了订单系统优化\",\n  \"order_index\": 0\n}"
+            },
+            "url": {
+              "raw": "{{baseUrl}}/api/resume/drafts/{{draftId}}/sections/0",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "resume", "drafts", "{{draftId}}", "sections", "0"]
+            },
+            "description": "新建段落：section_id=0 表示创建新段落。section_type 必填，可选值: basic_info / education / project / skill / certificate"
+          },
+          "response": []
+        },
+        {
           "name": "更新段落",
           "request": {
             "method": "PUT",
@@ -1107,11 +1153,11 @@
               "raw": "{\n  \"star_s\": \"在腾讯实习期间负责订单系统优化\",\n  \"star_t\": \"需要将查询延迟从 500ms 降低到 50ms\",\n  \"star_a\": \"引入 Redis 缓存层并重构 SQL\",\n  \"star_r\": \"延迟降至 35ms，QPS 提升 10 倍\",\n  \"original_text\": \"我在腾讯做了订单系统优化\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/resume/drafts/1/sections/1",
+              "raw": "{{baseUrl}}/api/resume/drafts/{{draftId}}/sections/{{sectionId}}",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "resume", "drafts", "1", "sections", "1"]
+              "path": ["api", "resume", "drafts", "{{draftId}}", "sections", "{{sectionId}}"]
             },
-            "description": "更新简历草稿中某个段落的 STAR 内容"
+            "description": "更新简历草稿中某个已有段落的 STAR 内容"
           },
           "response": []
         },
@@ -1128,9 +1174,9 @@
               "raw": "{\n  \"star_s\": \"在腾讯实习期间负责订单系统优化\",\n  \"star_t\": \"需要将查询延迟从 500ms 降低到 50ms\",\n  \"star_a\": \"引入 Redis 缓存层并重构 SQL\",\n  \"star_r\": \"延迟降至 35ms，QPS 提升 10 倍\",\n  \"original_text\": \"我在腾讯做了订单系统优化\"\n}"
             },
             "url": {
-              "raw": "{{baseUrl}}/api/resume/drafts/1/sections/1/optimize",
+              "raw": "{{baseUrl}}/api/resume/drafts/{{draftId}}/sections/{{sectionId}}/optimize",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "resume", "drafts", "1", "sections", "1", "optimize"]
+              "path": ["api", "resume", "drafts", "{{draftId}}", "sections", "{{sectionId}}", "optimize"]
             },
             "description": "使用 AI 对简历段落进行专业润色，将原始描述优化为 STAR 法则表达"
           },
@@ -1154,9 +1200,9 @@
               {"key": "Authorization", "value": "Bearer {{token}}"}
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/resume/drafts/1/sections/1/risk-check",
+              "raw": "{{baseUrl}}/api/resume/drafts/{{draftId}}/sections/{{sectionId}}/risk-check",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "resume", "drafts", "1", "sections", "1", "risk-check"]
+              "path": ["api", "resume", "drafts", "{{draftId}}", "sections", "{{sectionId}}", "risk-check"]
             },
             "description": "对简历段落进行风险检测（如过度夸大、敏感信息泄露等）"
           },
@@ -1180,11 +1226,11 @@
               {"key": "Authorization", "value": "Bearer {{token}}"}
             ],
             "url": {
-              "raw": "{{baseUrl}}/api/resume/drafts/1/export",
+              "raw": "{{baseUrl}}/api/resume/drafts/{{draftId}}/export",
               "host": ["{{baseUrl}}"],
-              "path": ["api", "resume", "drafts", "1", "export"]
+              "path": ["api", "resume", "drafts", "{{draftId}}", "export"]
             },
-            "description": "导出简历草稿为 PDF 文件"
+            "description": "导出简历草稿，将所有段落内容整合输出并标记草稿为 finalized 状态"
           },
           "response": []
         }
@@ -1502,6 +1548,22 @@
               "path": ["api", "admin", "questions", "1"]
             },
             "description": "管理员更新指定题目信息，只需传需要修改的字段"
+          },
+          "response": []
+        },
+        {
+          "name": "[管理员] 删除题目",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {"key": "Authorization", "value": "Bearer {{adminToken}}"}
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/questions/1",
+              "host": ["{{baseUrl}}"],
+              "path": ["api", "admin", "questions", "1"]
+            },
+            "description": "管理员删除指定题目（软删除，标记 is_active=false）"
           },
           "response": []
         }
