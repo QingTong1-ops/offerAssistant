@@ -21,11 +21,36 @@ async def list_questions(
     page: int = Query(1, ge=1, description="页码"),
     size: int = Query(20, ge=1, le=100, description="每页数量"),
     db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
 ):
     """获取题目列表"""
     service = QuestionService(db)
     return await service.list_questions(direction, category, difficulty, page, size)
+
+
+@router.get("/wrong")
+async def list_wrong_questions(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """获取错题本"""
+    service = QuestionService(db)
+    return await service.list_wrong_questions(current_user.id)
+
+
+@router.post("/wrong/{wrong_id}/retry")
+async def retry_wrong_question(
+    wrong_id: int,
+    req: AnswerRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """重做错题"""
+    service = QuestionService(db)
+    try:
+        result = await service.retry_wrong_question(current_user.id, wrong_id, req.answer)
+        return result
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("/{question_id}")
@@ -58,32 +83,6 @@ async def submit_answer(
         raise HTTPException(status_code=400, detail=str(e))
 
 
-@router.get("/wrong")
-async def list_wrong_questions(
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """获取错题本"""
-    service = QuestionService(db)
-    return await service.list_wrong_questions(current_user.id)
-
-
-@router.post("/wrong/{wrong_id}/retry")
-async def retry_wrong_question(
-    wrong_id: int,
-    req: AnswerRequest,
-    db: AsyncSession = Depends(get_db),
-    current_user: User = Depends(get_current_user),
-):
-    """重做错题"""
-    service = QuestionService(db)
-    try:
-        result = await service.retry_wrong_question(current_user.id, wrong_id, req.answer)
-        return result
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
-
-
 @admin_router.post("")
 async def create_question(
     req,
@@ -111,5 +110,20 @@ async def update_question(
     try:
         question = await service.update_question(question_id, req)
         return {"id": question.id, "message": "题目更新成功"}
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e))
+
+
+@admin_router.delete("/{question_id}")
+async def delete_question(
+    question_id: int,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """删除题目（管理员）"""
+    service = QuestionService(db)
+    try:
+        await service.delete_question(question_id)
+        return {"message": "题目已删除"}
     except ValueError as e:
         raise HTTPException(status_code=404, detail=str(e))

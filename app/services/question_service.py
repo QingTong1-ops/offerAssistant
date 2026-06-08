@@ -14,6 +14,7 @@ from app.schemas.question import (
     AnswerResponse,
     WrongQuestionResponse,
 )
+from app.utils.llm import get_llm
 
 
 class QuestionService:
@@ -79,9 +80,29 @@ class QuestionService:
             score_earned = question.score if is_correct else 0
             explanation = f"正确答案是 {question.answer}"
         else:
-            is_correct = False
-            score_earned = 0
-            explanation = "实操题需要人工评分"
+            try:
+                llm = get_llm(streaming=False)
+                prompt = f"""你是一位技术面试官，需要评估候选人的实操题答案。
+
+题目：{question.title}
+参考答案：{question.answer}
+用户答案：{answer}
+
+请对比用户答案与参考答案，判断正确性并打分。注意：
+- 如果用户答案的核心思路与参考答案一致，即使措辞不同也应判定为正确
+- 分数按 {question.score} 分满分来打，按完整度比例给分
+
+请只返回 JSON 格式，不要有其他内容：
+{{"is_correct": true或false, "score_earned": 0到{question.score}的整数, "explanation": "简短评语，指出对在哪里或错在哪里"}}"""
+                response = await llm.ainvoke(prompt)
+                result_json = json.loads(response.content.strip().removeprefix("```json").removesuffix("```").strip())
+                is_correct = result_json.get("is_correct", False)
+                score_earned = result_json.get("score_earned", 0)
+                explanation = result_json.get("explanation", "")
+            except Exception:
+                is_correct = False
+                score_earned = 0
+                explanation = "AI 评分异常，请联系管理员"
 
         user_answer = UserAnswer(
             user_id=user_id,
@@ -140,7 +161,7 @@ class QuestionService:
                 question_id=wq.question_id,
                 total_attempts=wq.total_attempts,
                 is_mastered=wq.is_mastered,
-                last_attempt_at=str(wq.last_attempt_at) if wq.last_attempt_at else None,
+                last_attempt_at=wq.last_attempt_at,
             )
             for wq in wrong_questions
         ]
@@ -218,3 +239,15 @@ class QuestionService:
         await self.db.commit()
         await self.db.refresh(question)
         return question
+
+    async def delete_question(self, question_id: int) -> None:
+        """删除题目（软删除）"""
+        query = select(Question).where(Question.id == question_id)
+        result = await self.db.execute(query)
+        question = result.scalar_one_or_none()
+
+        if not question:
+            raise ValueError("题目不存在")
+
+        question.is_active = False
+        await self.db.commit()
