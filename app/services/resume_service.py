@@ -316,6 +316,19 @@ class ResumeService:
             "sections": sections_data,
         }
 
+    # ------------------------------------------------------------------
+    # 删除草稿
+    # ------------------------------------------------------------------
+    async def delete_draft(self, user_id: int, draft_id: int) -> None:
+        draft = await self._get_user_draft(user_id, draft_id)
+        if not draft:
+            raise ServiceException(40401, "草稿不存在")
+        # 先删除关联段落（级联删除）
+        for section in draft.sections:
+            await self.db.delete(section)
+        await self.db.delete(draft)
+        await self.db.commit()
+
     # ==================================================================
     # 私有辅助方法
     # ==================================================================
