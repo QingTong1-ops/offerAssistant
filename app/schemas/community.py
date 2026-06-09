@@ -38,8 +38,8 @@ class PostCreateRequest(BaseModel):
 
 
 class PostUpdateRequest(BaseModel):
-    title: str | None = None
-    content: str | None = None
+    title: str | None = Field(default=None, min_length=2, max_length=100)
+    content: str | None = Field(default=None, min_length=10, max_length=10000)
     images: list[str] | None = None
 
 
