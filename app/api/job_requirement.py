@@ -48,9 +48,10 @@ def _to_response(jr) -> dict:
 async def list_job_requirements(
     direction: str | None = Query(None, description="方向: 后端/前端/算法/测试"),
     tier: str | None = Query(None, description="梯度: 大厂/中厂/小厂"),
+    keyword: str | None = Query(None, description="企业名称关键词搜索"),
     db: AsyncSession = Depends(get_db),
 ):
-    items = await JobRequirementService(db).list_requirements(direction, tier)
+    items = await JobRequirementService(db).list_requirements(direction, tier, keyword)
     return JobRequirementListData(data=[_to_response(r) for r in items])
 
 

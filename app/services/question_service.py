@@ -26,10 +26,14 @@ class QuestionService:
         direction: str | None = None,
         category: str | None = None,
         difficulty: str | None = None,
+        dimension: str | None = None,
+        keyword: str | None = None,
+        unanswered_only: bool = False,
+        user_id: int | None = None,
         page: int = 1,
         size: int = 20,
     ) -> list[QuestionResponse]:
-        """获取题目列表（支持筛选和分页）"""
+        """获取题目列表（支持筛选、搜索和分页）"""
         query = select(Question).where(Question.is_active == True)
 
         if direction:
@@ -38,6 +42,16 @@ class QuestionService:
             query = query.where(Question.category == category)
         if difficulty:
             query = query.where(Question.difficulty == difficulty)
+        if dimension:
+            query = query.where(Question.dimension == dimension)
+        if keyword:
+            query = query.where(Question.title.contains(keyword))
+        if unanswered_only and user_id:
+            # 子查询：排除当前用户已答过的题目
+            answered_subq = select(UserAnswer.question_id).where(
+                UserAnswer.user_id == user_id
+            )
+            query = query.where(Question.id.not_in(answered_subq))
 
         query = query.order_by(Question.created_at.desc())
         query = query.offset((page - 1) * size).limit(size)
@@ -145,25 +159,50 @@ class QuestionService:
             explanation=explanation,
         )
 
-    async def list_wrong_questions(self, user_id: int) -> list[WrongQuestionResponse]:
-        """获取错题本"""
+    async def list_dimensions(self) -> list[str]:
+        """获取所有不重复的维度值（用于筛选下拉框）"""
+        from sqlalchemy import distinct
         query = (
-            select(WrongQuestion)
+            select(distinct(Question.dimension))
+            .where(
+                and_(
+                    Question.is_active == True,
+                    Question.dimension.isnot(None),
+                    Question.dimension != "",
+                )
+            )
+            .order_by(Question.dimension)
+        )
+        result = await self.db.execute(query)
+        return [row[0] for row in result.all()]
+
+    async def list_wrong_questions(self, user_id: int) -> list[dict]:
+        """获取错题本（含题目详情）"""
+        query = (
+            select(WrongQuestion, Question)
+            .join(Question, WrongQuestion.question_id == Question.id)
             .where(and_(WrongQuestion.user_id == user_id, WrongQuestion.is_mastered == False))
             .order_by(WrongQuestion.last_attempt_at.desc())
         )
         result = await self.db.execute(query)
-        wrong_questions = result.scalars().all()
+        rows = result.all()
 
         return [
-            WrongQuestionResponse(
-                id=wq.id,
-                question_id=wq.question_id,
-                total_attempts=wq.total_attempts,
-                is_mastered=wq.is_mastered,
-                last_attempt_at=wq.last_attempt_at,
-            )
-            for wq in wrong_questions
+            {
+                "id": wq.id,
+                "question_id": wq.question_id,
+                "total_attempts": wq.total_attempts,
+                "is_mastered": wq.is_mastered,
+                "last_attempt_at": wq.last_attempt_at,
+                "title": q.title,
+                "question_type": q.question_type,
+                "options": q.options,
+                "difficulty": q.difficulty,
+                "category": q.category,
+                "direction": q.direction,
+                "answer": q.answer,
+            }
+            for wq, q in rows
         ]
 
     async def retry_wrong_question(
