@@ -7,6 +7,12 @@ from app.api.deps import get_db, get_current_user, get_current_admin
 from app.models.user import User
 from app.models.admin import Admin
 from app.schemas.common import ApiResponse
+from app.schemas.community import (
+    PostCreateRequest,
+    PostUpdateRequest,
+    CommentCreateRequest,
+    AdminDeleteRequest,
+)
 from app.services.community_service import CommunityService
 
 router = APIRouter(prefix="/community", tags=["社区"])
@@ -22,9 +28,10 @@ admin_router = APIRouter(prefix="/admin/community", tags=["管理-社区"])
 async def list_categories(
     db: AsyncSession = Depends(get_db),
 ):
-    """所有分类（待实现）"""
-    # TODO: 实现分类列表
-    return ApiResponse.ok(data=[])
+    """所有分类"""
+    service = CommunityService(db)
+    result = await service.list_categories()
+    return ApiResponse.ok(data=result)
 
 
 # ═══════════════════════════════════════════
@@ -33,12 +40,17 @@ async def list_categories(
 
 @router.post("/posts", response_model=ApiResponse)
 async def create_post(
+    req: PostCreateRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """发帖（待实现）"""
-    # TODO: 实现发帖逻辑
-    return ApiResponse.ok(data=None, message="功能开发中")
+    """发帖"""
+    service = CommunityService(db)
+    try:
+        result = await service.create_post(current_user.id, req)
+        return ApiResponse.ok(data=result, message="发帖成功")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("/posts", response_model=ApiResponse)
@@ -50,9 +62,21 @@ async def list_posts(
     keyword: str | None = Query(None),
     db: AsyncSession = Depends(get_db),
 ):
-    """帖子列表（待实现）"""
-    # TODO: 实现帖子列表（支持分类、排序、搜索）
-    return ApiResponse.ok(data={"items": [], "total": 0, "page": page, "size": size})
+    """帖子列表（支持分类、排序、搜索）"""
+    service = CommunityService(db)
+    items, total = await service.list_posts(
+        page=page,
+        size=size,
+        category_id=category_id,
+        sort=sort,
+        keyword=keyword,
+    )
+    return ApiResponse.ok(data={
+        "items": items,
+        "total": total,
+        "page": page,
+        "size": size,
+    })
 
 
 @router.get("/posts/{post_id}", response_model=ApiResponse)
@@ -60,20 +84,28 @@ async def get_post_detail(
     post_id: int,
     db: AsyncSession = Depends(get_db),
 ):
-    """帖子详情（待实现）"""
-    # TODO: 实现帖子详情
-    raise HTTPException(status_code=404, detail="功能开发中")
+    """帖子详情"""
+    service = CommunityService(db)
+    post = await service.get_post_detail(post_id)
+    if not post:
+        raise HTTPException(status_code=404, detail="帖子不存在")
+    return ApiResponse.ok(data=post)
 
 
 @router.put("/posts/{post_id}", response_model=ApiResponse)
 async def update_post(
     post_id: int,
+    req: PostUpdateRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """编辑帖子（待实现）"""
-    # TODO: 实现帖子编辑
-    return ApiResponse.ok(message="功能开发中")
+    """编辑帖子"""
+    service = CommunityService(db)
+    try:
+        result = await service.update_post(post_id, current_user.id, req)
+        return ApiResponse.ok(data=result, message="编辑成功")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.delete("/posts/{post_id}", response_model=ApiResponse)
@@ -82,9 +114,13 @@ async def delete_post(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """删除帖子（待实现）"""
-    # TODO: 实现帖子软删除
-    return ApiResponse.ok(message="功能开发中")
+    """删除帖子（软删除）"""
+    service = CommunityService(db)
+    try:
+        await service.delete_post(post_id, current_user.id)
+        return ApiResponse.ok(message="帖子已删除")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.post("/posts/{post_id}/like", response_model=ApiResponse)
@@ -93,9 +129,13 @@ async def toggle_like(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """点赞/取消点赞（待实现）"""
-    # TODO: 实现点赞 toggle
-    return ApiResponse.ok(data={"liked": False, "like_count": 0}, message="功能开发中")
+    """点赞/取消点赞"""
+    service = CommunityService(db)
+    try:
+        result = await service.toggle_like(post_id, current_user.id)
+        return ApiResponse.ok(data=result)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 # ═══════════════════════════════════════════
@@ -105,12 +145,17 @@ async def toggle_like(
 @router.post("/posts/{post_id}/comments", response_model=ApiResponse)
 async def create_comment(
     post_id: int,
+    req: CommentCreateRequest,
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """发表评论（待实现）"""
-    # TODO: 实现评论创建
-    return ApiResponse.ok(data=None, message="功能开发中")
+    """发表评论"""
+    service = CommunityService(db)
+    try:
+        result = await service.create_comment(post_id, current_user.id, req)
+        return ApiResponse.ok(data=result, message="评论发表成功")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @router.get("/posts/{post_id}/comments", response_model=ApiResponse)
@@ -120,9 +165,15 @@ async def list_comments(
     size: int = Query(20, ge=1, le=100),
     db: AsyncSession = Depends(get_db),
 ):
-    """评论列表（待实现）"""
-    # TODO: 实现评论列表
-    return ApiResponse.ok(data={"items": [], "total": 0, "page": page, "size": size})
+    """评论列表（嵌套树结构）"""
+    service = CommunityService(db)
+    items, total = await service.list_comments(post_id, page, size)
+    return ApiResponse.ok(data={
+        "items": items,
+        "total": total,
+        "page": page,
+        "size": size,
+    })
 
 
 @router.delete("/comments/{comment_id}", response_model=ApiResponse)
@@ -131,9 +182,13 @@ async def delete_comment(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    """删除评论（待实现）"""
-    # TODO: 实现评论软删除
-    return ApiResponse.ok(message="功能开发中")
+    """删除评论（软删除）"""
+    service = CommunityService(db)
+    try:
+        await service.delete_comment(comment_id, current_user.id)
+        return ApiResponse.ok(message="评论已删除")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 # ═══════════════════════════════════════════
@@ -142,23 +197,33 @@ async def delete_comment(
 
 @admin_router.post("/categories", response_model=ApiResponse)
 async def admin_create_category(
+    req,
     current_admin: Admin = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """创建分类（待实现）"""
-    # TODO: 实现分类创建
-    return ApiResponse.ok(message="功能开发中")
+    """创建分类"""
+    service = CommunityService(db)
+    try:
+        result = await service.create_category(req)
+        return ApiResponse.ok(data=result, message="分类创建成功")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @admin_router.put("/categories/{category_id}", response_model=ApiResponse)
 async def admin_update_category(
     category_id: int,
+    req,
     current_admin: Admin = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """编辑分类（待实现）"""
-    # TODO: 实现分类编辑
-    return ApiResponse.ok(message="功能开发中")
+    """编辑分类"""
+    service = CommunityService(db)
+    try:
+        result = await service.update_category(category_id, req)
+        return ApiResponse.ok(data=result, message="分类更新成功")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @admin_router.delete("/categories/{category_id}", response_model=ApiResponse)
@@ -167,20 +232,29 @@ async def admin_delete_category(
     current_admin: Admin = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """删除分类（待实现）"""
-    # TODO: 实现分类删除
-    return ApiResponse.ok(message="功能开发中")
+    """删除分类"""
+    service = CommunityService(db)
+    try:
+        await service.delete_category(category_id)
+        return ApiResponse.ok(message="分类已删除")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @admin_router.delete("/posts/{post_id}", response_model=ApiResponse)
 async def admin_delete_post(
     post_id: int,
+    req: AdminDeleteRequest,
     current_admin: Admin = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """删除帖子-强制（待实现）"""
-    # TODO: 实现管理员强制删除帖子
-    return ApiResponse.ok(message="功能开发中")
+    """删除帖子-强制"""
+    service = CommunityService(db)
+    try:
+        await service.admin_delete_post(post_id, req.reason)
+        return ApiResponse.ok(message="帖子已强制删除")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @admin_router.put("/posts/{post_id}/pin", response_model=ApiResponse)
@@ -189,9 +263,13 @@ async def admin_pin_post(
     current_admin: Admin = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """置顶/取消置顶（待实现）"""
-    # TODO: 实现置顶 toggle
-    return ApiResponse.ok(message="功能开发中")
+    """置顶/取消置顶"""
+    service = CommunityService(db)
+    try:
+        result = await service.pin_post(post_id)
+        return ApiResponse.ok(data=result, message="置顶状态已切换")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @admin_router.put("/posts/{post_id}/essence", response_model=ApiResponse)
@@ -200,9 +278,13 @@ async def admin_essence_post(
     current_admin: Admin = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """精华/取消精华（待实现）"""
-    # TODO: 实现精华 toggle
-    return ApiResponse.ok(message="功能开发中")
+    """精华/取消精华"""
+    service = CommunityService(db)
+    try:
+        result = await service.essence_post(post_id)
+        return ApiResponse.ok(data=result, message="精华状态已切换")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
 
 
 @admin_router.get("/posts", response_model=ApiResponse)
@@ -213,9 +295,15 @@ async def admin_list_posts(
     current_admin: Admin = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """全部帖子（含已删，待实现）"""
-    # TODO: 实现管理员查看全部帖子
-    return ApiResponse.ok(data={"items": [], "total": 0, "page": page, "size": size})
+    """全部帖子（含已删除）"""
+    service = CommunityService(db)
+    items, total = await service.list_all_posts(page, size, is_deleted)
+    return ApiResponse.ok(data={
+        "items": items,
+        "total": total,
+        "page": page,
+        "size": size,
+    })
 
 
 @admin_router.delete("/comments/{comment_id}", response_model=ApiResponse)
@@ -224,6 +312,10 @@ async def admin_delete_comment(
     current_admin: Admin = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
-    """删除评论-强制（待实现）"""
-    # TODO: 实现管理员强制删除评论
-    return ApiResponse.ok(message="功能开发中")
+    """删除评论-强制"""
+    service = CommunityService(db)
+    try:
+        await service.delete_comment(comment_id, user_id=None)
+        return ApiResponse.ok(message="评论已强制删除")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
