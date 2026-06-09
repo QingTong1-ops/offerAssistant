@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_db, get_current_user, get_current_admin
 from app.models.user import User
 from app.schemas.common import ApiResponse
-from app.schemas.question import AnswerRequest
+from app.schemas.question import AnswerRequest, QuestionCreateRequest, QuestionUpdateRequest
 from app.services.question_service import QuestionService
 
 router = APIRouter(prefix="/questions", tags=["题库练习"])
@@ -89,7 +89,7 @@ async def submit_answer(
 
 @admin_router.post("", response_model=ApiResponse)
 async def create_question(
-    req,
+    req: QuestionCreateRequest,
     db: AsyncSession = Depends(get_db),
     _admin=Depends(get_current_admin),
 ):
@@ -105,7 +105,7 @@ async def create_question(
 @admin_router.put("/{question_id}", response_model=ApiResponse)
 async def update_question(
     question_id: int,
-    req,
+    req: QuestionUpdateRequest,
     db: AsyncSession = Depends(get_db),
     _admin=Depends(get_current_admin),
 ):

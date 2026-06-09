@@ -37,6 +37,7 @@ htmlcov/
 .idea/
 .vscode/
 .claude/
+.trae/
 *.swp
 *.swo
 *~
