@@ -13,6 +13,7 @@ from app.models.learning_path import LearningPath, LearningResource, PathTask
 from app.models.question import Question, UserAnswer, WrongQuestion
 from app.models.resume import ResumeDraft, ResumeSection
 from app.models.user import User, UserProfile
+from app.models.user_interview_profile import UserInterviewProfile
 
 __all__ = [
     "Base",
@@ -39,5 +40,6 @@ __all__ = [
     "ResumeDraft",
     "ResumeSection",
     "User",
+    "UserInterviewProfile",
     "UserProfile",
 ]

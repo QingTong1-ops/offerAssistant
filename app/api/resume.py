@@ -118,3 +118,18 @@ async def export_draft(
     if not result:
         return ApiResponse.fail(code=40401, message="草稿不存在")
     return ApiResponse.ok(data=result, message="简历已导出")
+
+
+@router.delete("/drafts/{draft_id}", response_model=ApiResponse)
+async def delete_draft(
+    draft_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """删除简历草稿（级联删除所有段落）"""
+    svc = ResumeService(db)
+    try:
+        await svc.delete_draft(current_user.id, draft_id)
+        return ApiResponse.ok(message="草稿已删除")
+    except ServiceException as e:
+        return ApiResponse.fail(code=e.code, message=e.message)
