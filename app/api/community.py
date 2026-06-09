@@ -8,6 +8,8 @@ from app.models.user import User
 from app.models.admin import Admin
 from app.schemas.common import ApiResponse
 from app.schemas.community import (
+    CategoryCreateRequest,
+    CategoryUpdateRequest,
     PostCreateRequest,
     PostUpdateRequest,
     CommentCreateRequest,
@@ -197,7 +199,7 @@ async def delete_comment(
 
 @admin_router.post("/categories", response_model=ApiResponse)
 async def admin_create_category(
-    req,
+    req: CategoryCreateRequest,
     current_admin: Admin = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):
@@ -213,7 +215,7 @@ async def admin_create_category(
 @admin_router.put("/categories/{category_id}", response_model=ApiResponse)
 async def admin_update_category(
     category_id: int,
-    req,
+    req: CategoryUpdateRequest,
     current_admin: Admin = Depends(get_current_admin),
     db: AsyncSession = Depends(get_db),
 ):

@@ -365,11 +365,7 @@ class CommunityService:
         if not post:
             return None
 
-        # 增加浏览量
-        post.view_count += 1
-        await self.db.commit()
-
-        # 检查当前用户是否已点赞
+        # 检查当前用户是否已点赞（在 commit 前查询）
         is_liked = False
         if current_user_id:
             like_exists = await self.db.scalar(
@@ -379,7 +375,8 @@ class CommunityService:
             )
             is_liked = like_exists is not None
 
-        return PostDetailResponse(
+        # 在 commit 之前保存所有字段值，避免 commit 后访问属性触发 MissingGreenlet
+        saved = dict(
             id=post.id,
             title=post.title,
             content=post.content,
@@ -389,7 +386,7 @@ class CommunityService:
             author_id=post.user_id,
             author_name=_get_user_name(post.user),
             author_avatar=_get_user_avatar(post.user),
-            view_count=post.view_count,
+            view_count=post.view_count + 1,
             like_count=post.like_count,
             comment_count=post.comment_count,
             is_pinned=post.is_pinned,
@@ -398,6 +395,12 @@ class CommunityService:
             created_at=post.created_at,
             updated_at=post.updated_at,
         )
+
+        # 增加浏览量
+        post.view_count += 1
+        await self.db.commit()
+
+        return PostDetailResponse(**saved)
 
     async def update_post(
         self, post_id: int, user_id: int, req: PostUpdateRequest
@@ -426,10 +429,8 @@ class CommunityService:
         if req.images is not None:
             post.images = json.dumps(req.images) if req.images else None
 
-        await self.db.commit()
-        await self.db.refresh(post)
-
-        return PostDetailResponse(
+        # 在 commit 前保存所有字段值
+        saved = dict(
             id=post.id,
             title=post.title,
             content=post.content,
@@ -448,6 +449,10 @@ class CommunityService:
             created_at=post.created_at,
             updated_at=post.updated_at,
         )
+
+        await self.db.commit()
+
+        return PostDetailResponse(**saved)
 
     async def delete_post(self, post_id: int, user_id: int) -> None:
         """软删除帖子。普通用户只能删自己的"""
@@ -493,9 +498,8 @@ class CommunityService:
             raise ValueError("帖子不存在")
 
         post.is_pinned = not post.is_pinned
-        await self.db.commit()
 
-        return PostListItem(
+        saved = PostListItem(
             id=post.id,
             title=post.title,
             category_name=post.category.name,
@@ -509,6 +513,9 @@ class CommunityService:
             is_liked=False,
             created_at=post.created_at,
         )
+
+        await self.db.commit()
+        return saved
 
     async def essence_post(self, post_id: int) -> PostListItem:
         """切换精华状态（toggle）"""
@@ -525,9 +532,8 @@ class CommunityService:
             raise ValueError("帖子不存在")
 
         post.is_essence = not post.is_essence
-        await self.db.commit()
 
-        return PostListItem(
+        saved = PostListItem(
             id=post.id,
             title=post.title,
             category_name=post.category.name,
@@ -541,6 +547,9 @@ class CommunityService:
             is_liked=False,
             created_at=post.created_at,
         )
+
+        await self.db.commit()
+        return saved
 
     # ─── 点赞 ──────────────────────────────────
 
@@ -563,16 +572,18 @@ class CommunityService:
         if existing:
             # 取消点赞
             await self.db.delete(existing)
-            post.like_count = max(0, post.like_count - 1)
+            new_count = max(0, post.like_count - 1)
+            post.like_count = new_count
             await self.db.commit()
-            return {"liked": False, "like_count": post.like_count}
+            return {"liked": False, "like_count": new_count}
         else:
             # 点赞
             like = PostLike(post_id=post_id, user_id=user_id)
             self.db.add(like)
-            post.like_count += 1
+            new_count = post.like_count + 1
+            post.like_count = new_count
             await self.db.commit()
-            return {"liked": True, "like_count": post.like_count}
+            return {"liked": True, "like_count": new_count}
 
     # ─── 评论 ──────────────────────────────────
 
