@@ -1,7 +1,7 @@
 """用户反馈服务：创建反馈、列表查询、管理员处理、统计"""
 
 import json
-from datetime import datetime, timedelta, timezone
+from datetime import datetime
 
 from sqlalchemy import select, func, and_, cast, Date
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -46,18 +46,7 @@ class FeedbackService:
         self.db = db
 
     async def create_feedback(self, user_id: int, req: FeedbackCreateRequest) -> FeedbackResponse:
-        """创建反馈。校验用户当日提交量，防止刷屏（每人每天最多 5 条）"""
-        # 检查当日提交量（使用 UTC 以兼容 SQLite / MySQL 不同时区）
-        today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-        count_query = select(func.count()).select_from(Feedback).where(
-            and_(
-                Feedback.user_id == user_id,
-                Feedback.created_at >= today_start,
-            )
-        )
-        today_count = await self.db.scalar(count_query) or 0
-        if today_count >= 5:
-            raise ValueError("今日反馈次数已达上限（5 条），请明天再来")
+        """创建反馈。Demo 阶段暂不限制提交次数"""
 
         # 序列化 images 为 JSON 字符串
         images_json = json.dumps(req.images) if req.images else None

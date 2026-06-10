@@ -2,7 +2,7 @@
 
 import json
 import math
-from datetime import datetime, timezone
+from datetime import datetime
 
 from sqlalchemy import select, func, and_, or_, delete as sa_delete
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -195,15 +195,7 @@ class CommunityService:
         if not cat:
             raise ValueError("分类不存在或已停用")
 
-        # 校验每日发帖上限（每人每天最多 10 帖）
-        today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-        today_count = await self.db.scalar(
-            select(func.count()).select_from(Post).where(
-                and_(Post.user_id == user_id, Post.created_at >= today_start)
-            )
-        ) or 0
-        if today_count >= 10:
-            raise ValueError("今日发帖次数已达上限（10 条），请明天再来")
+        # Demo 阶段暂不限制发帖次数
 
         images_json = json.dumps(req.images) if req.images else None
 
