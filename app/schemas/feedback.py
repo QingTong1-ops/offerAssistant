@@ -6,8 +6,8 @@ from pydantic import BaseModel, Field
 
 class FeedbackCreateRequest(BaseModel):
     type: str = Field(default="other", pattern="^(bug|feature|experience|other)$")
-    title: str = Field(min_length=2, max_length=100)
-    content: str = Field(min_length=10, max_length=2000)
+    title: str = Field(min_length=1, max_length=100)
+    content: str = Field(min_length=1, max_length=2000)
     images: list[str] | None = None
     app_version: str | None = None
     device_info: str | None = None

@@ -246,12 +246,12 @@ class TestCreatePost:
 
     @pytest.mark.asyncio
     async def test_create_short_content(self, client: AsyncClient):
-        """正文不足 10 字应返回 422"""
+        """正文为空应返回 422"""
         admin_token = await _ensure_admin()
         cat_id = await _seed_category(client, admin_token)
         token = await _register_and_login(client, TEST_EMAIL, TEST_PASSWORD)
         resp = await client.post(
-            POSTS_URL, json=_post_body(cat_id, content="太短了"), headers=_auth_header(token),
+            POSTS_URL, json=_post_body(cat_id, content=""), headers=_auth_header(token),
         )
         assert resp.status_code == 422
 

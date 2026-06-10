@@ -109,10 +109,10 @@ class TestCreateFeedback:
 
     @pytest.mark.asyncio
     async def test_create_short_content(self, client: AsyncClient):
-        """正文不足 10 字应返回 422"""
+        """正文为空应返回 422"""
         token = await _register_and_login(client, TEST_EMAIL, TEST_PASSWORD)
         resp = await client.post(
-            FEEDBACK_URL, json=_feedback_body(content="太短"),
+            FEEDBACK_URL, json=_feedback_body(content=""),
             headers=_auth_header(token),
         )
         assert resp.status_code == 422
