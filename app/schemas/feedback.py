@@ -43,3 +43,32 @@ class FeedbackStatsResponse(BaseModel):
     resolved: int
     declined: int
     by_type: dict
+
+
+class FeedbackUser(BaseModel):
+    """反馈关联的用户信息"""
+    id: int
+    phone: str | None = None
+    email: str | None = None
+    name: str | None = None
+    avatar_url: str | None = None
+
+    class Config:
+        from_attributes = True
+
+
+class AdminFeedbackResponse(BaseModel):
+    """管理员查看反馈详情（含用户信息）"""
+    id: int
+    type: str
+    title: str
+    content: str
+    images: list[str] | None = None
+    status: str
+    admin_reply: str | None = None
+    created_at: datetime
+    replied_at: datetime | None = None
+    user: FeedbackUser | None = None
+
+    class Config:
+        from_attributes = True

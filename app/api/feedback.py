@@ -105,7 +105,7 @@ async def admin_get_feedback(
 ):
     """反馈详情（管理员）"""
     service = FeedbackService(db)
-    feedback = await service.get_feedback(feedback_id)
+    feedback = await service.get_feedback_for_admin(feedback_id)
     if not feedback:
         raise HTTPException(status_code=404, detail="反馈不存在")
     return ApiResponse.ok(data=feedback)
