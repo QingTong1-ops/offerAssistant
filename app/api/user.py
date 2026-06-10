@@ -1,4 +1,4 @@
-"""用户接口：个人资料查询与修改、头像上传"""
+"""用户接口：个人资料查询与修改、头像上传、绑定管理"""
 
 import os
 from pathlib import Path
@@ -10,7 +10,14 @@ from app.api.deps import get_current_user
 from app.database import get_db
 from app.models.user import User
 from app.schemas.common import ApiResponse
-from app.schemas.user import UserProfileUpdateRequest
+from app.schemas.user import (
+    BindEmailRequest,
+    BindPhoneRequest,
+    RebindPhoneRequest,
+    SendBindCodeRequest,
+    UserProfileUpdateRequest,
+)
+from app.services.auth_service import ServiceException
 from app.services.user_service import UserService
 
 router = APIRouter(prefix="/user", tags=["用户"])
@@ -39,6 +46,9 @@ def _profile_to_response(user: User) -> dict:
     }
 
 
+# ------------------------------------------------------------------
+# 资料查询与更新
+# ------------------------------------------------------------------
 @router.get("/profile", response_model=ApiResponse)
 async def get_profile(
     current_user: User = Depends(get_current_user),
@@ -97,3 +107,62 @@ async def get_profile_masked(
     if not data:
         return ApiResponse.fail(code=40400, message="用户不存在")
     return ApiResponse.ok(data=data)
+
+
+# ------------------------------------------------------------------
+# 绑定管理
+# ------------------------------------------------------------------
+@router.post("/send-bind-code", response_model=ApiResponse)
+async def send_bind_code(
+    req: SendBindCodeRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """发送绑定/改绑操作的验证码（需已登录）"""
+    try:
+        data = await UserService(db).send_bind_code(current_user, req)
+        return ApiResponse.ok(data=data, message="验证码已发送")
+    except ServiceException as e:
+        return ApiResponse.fail(code=e.code, message=e.message)
+
+
+@router.post("/bind-phone", response_model=ApiResponse)
+async def bind_phone(
+    req: BindPhoneRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """绑定手机号"""
+    try:
+        user = await UserService(db).bind_phone(current_user, req)
+        return ApiResponse.ok(data=_profile_to_response(user), message="手机号绑定成功")
+    except ServiceException as e:
+        return ApiResponse.fail(code=e.code, message=e.message)
+
+
+@router.post("/bind-email", response_model=ApiResponse)
+async def bind_email(
+    req: BindEmailRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """绑定/换绑邮箱"""
+    try:
+        user = await UserService(db).bind_email(current_user, req)
+        return ApiResponse.ok(data=_profile_to_response(user), message="邮箱绑定成功")
+    except ServiceException as e:
+        return ApiResponse.fail(code=e.code, message=e.message)
+
+
+@router.post("/rebind-phone", response_model=ApiResponse)
+async def rebind_phone(
+    req: RebindPhoneRequest,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """换绑手机号"""
+    try:
+        user = await UserService(db).rebind_phone(current_user, req)
+        return ApiResponse.ok(data=_profile_to_response(user), message="手机号换绑成功")
+    except ServiceException as e:
+        return ApiResponse.fail(code=e.code, message=e.message)
