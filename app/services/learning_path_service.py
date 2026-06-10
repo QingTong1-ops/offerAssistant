@@ -35,25 +35,36 @@ class LearningPathService:
     # 路径生成（AI 驱动）
     # ==================================================================
     async def generate_path(
-        self, user_id: int, diagnosis_id: int
+        self, user_id: int, diagnosis_id: int | None
     ) -> list[dict]:
         """基于诊断报告 AI 生成主路径 + 2~3 条备选方案（降级/考研/考编等）。
 
         Returns:
             生成的路径列表，每个元素含 id/title/type/total_weeks/tasks
         """
-        # 1. 拉取诊断报告
-        result = await self.db.execute(
-            select(DiagnosisRecord)
-            .where(
-                DiagnosisRecord.id == diagnosis_id,
-                DiagnosisRecord.user_id == user_id,
+        # 1. 拉取诊断报告（未指定则取最新）
+        if diagnosis_id:
+            stmt = (
+                select(DiagnosisRecord)
+                .where(
+                    DiagnosisRecord.id == diagnosis_id,
+                    DiagnosisRecord.user_id == user_id,
+                )
+                .options(selectinload(DiagnosisRecord.details))
             )
-            .options(selectinload(DiagnosisRecord.details))
-        )
+        else:
+            stmt = (
+                select(DiagnosisRecord)
+                .where(DiagnosisRecord.user_id == user_id)
+                .options(selectinload(DiagnosisRecord.details))
+                .order_by(DiagnosisRecord.created_at.desc())
+                .limit(1)
+            )
+        result = await self.db.execute(stmt)
         record = result.scalar_one_or_none()
         if not record:
-            raise ServiceException(40401, "诊断报告不存在")
+            raise ServiceException(40401, "诊断报告不存在，请先完成求职诊断")
+        diagnosis_id = record.id
 
         # 2. 构建 AI 输入
         diagnosis_summary = self._build_diagnosis_summary(record)

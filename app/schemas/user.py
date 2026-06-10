@@ -4,10 +4,10 @@ from pydantic import BaseModel
 
 
 class RegisterRequest(BaseModel):
-    register_type: str  # "phone" | "email"
-    account: str
+    account: str  # 邮箱
     password: str
-    code: str
+    code: str  # 邮箱验证码
+    phone: str | None = None  # 可选手机号
 
 
 class LoginRequest(BaseModel):
@@ -35,6 +35,26 @@ class UserProfileResponse(BaseModel):
     target_company_tier: str | None = None
     internship_count: int = 0
     avatar_url: str | None = None
+
+
+class BindPhoneRequest(BaseModel):
+    phone: str
+    code: str  # 发送到用户邮箱的验证码
+
+
+class BindEmailRequest(BaseModel):
+    email: str
+    code: str  # 发送到新邮箱的验证码
+
+
+class RebindPhoneRequest(BaseModel):
+    new_phone: str
+    code: str  # 发送到用户邮箱的验证码
+
+
+class SendBindCodeRequest(BaseModel):
+    target: str  # "phone" | "email"
+    account: str | None = None  # target=email 时需提供新邮箱地址
 
 
 class UserProfileUpdateRequest(BaseModel):

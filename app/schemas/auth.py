@@ -5,7 +5,7 @@ from pydantic import BaseModel
 
 class SendCodeRequest(BaseModel):
     account: str
-    code_type: str = "register"  # "register" | "login"
+    code_type: str = "register"  # "register" | "login" | "bind_phone" | "bind_email" | "rebind_phone"
 
 
 class CodeLoginRequest(BaseModel):
