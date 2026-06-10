@@ -32,14 +32,14 @@ class CategoryResponse(BaseModel):
 
 class PostCreateRequest(BaseModel):
     category_id: int
-    title: str = Field(min_length=2, max_length=100)
-    content: str = Field(min_length=10, max_length=10000)
+    title: str = Field(min_length=1, max_length=100)
+    content: str = Field(min_length=1, max_length=10000)
     images: list[str] | None = None
 
 
 class PostUpdateRequest(BaseModel):
-    title: str | None = Field(default=None, min_length=2, max_length=100)
-    content: str | None = Field(default=None, min_length=10, max_length=10000)
+    title: str | None = Field(default=None, min_length=1, max_length=100)
+    content: str | None = Field(default=None, min_length=1, max_length=10000)
     images: list[str] | None = None
 
 

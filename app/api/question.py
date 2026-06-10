@@ -52,8 +52,6 @@ async def list_dimensions(
     service = QuestionService(db)
     result = await service.list_dimensions()
     return ApiResponse.ok(data=result)
-
-
 @router.get("/wrong", response_model=ApiResponse)
 async def list_wrong_questions(
     db: AsyncSession = Depends(get_db),

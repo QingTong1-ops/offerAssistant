@@ -1,18 +1,21 @@
 """用户反馈服务：创建反馈、列表查询、管理员处理、统计"""
 
 import json
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from sqlalchemy import select, func, and_, cast, Date
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.models.feedback import Feedback, FeedbackType, FeedbackStatus
+from app.models.user import User
 from app.schemas.feedback import (
     FeedbackCreateRequest,
     FeedbackResponse,
     FeedbackStatusRequest,
     FeedbackReplyRequest,
     FeedbackStatsResponse,
+    AdminFeedbackResponse,
+    FeedbackUser,
 )
 
 
@@ -46,18 +49,7 @@ class FeedbackService:
         self.db = db
 
     async def create_feedback(self, user_id: int, req: FeedbackCreateRequest) -> FeedbackResponse:
-        """创建反馈。校验用户当日提交量，防止刷屏（每人每天最多 5 条）"""
-        # 检查当日提交量
-        today_start = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0)
-        count_query = select(func.count()).select_from(Feedback).where(
-            and_(
-                Feedback.user_id == user_id,
-                Feedback.created_at >= today_start,
-            )
-        )
-        today_count = await self.db.scalar(count_query) or 0
-        if today_count >= 5:
-            raise ValueError("今日反馈次数已达上限（5 条），请明天再来")
+        """创建反馈。Demo 阶段暂不限制提交次数"""
 
         # 序列化 images 为 JSON 字符串
         images_json = json.dumps(req.images) if req.images else None
@@ -125,6 +117,43 @@ class FeedbackService:
 
         return _feedback_to_response(feedback)
 
+    async def get_feedback_for_admin(self, feedback_id: int) -> AdminFeedbackResponse | None:
+        """管理员获取反馈详情（含用户信息）"""
+        from sqlalchemy.orm import selectinload
+
+        query = (
+            select(Feedback)
+            .options(selectinload(Feedback.user).selectinload(User.profile))
+            .where(Feedback.id == feedback_id)
+        )
+        result = await self.db.execute(query)
+        feedback = result.scalar_one_or_none()
+
+        if not feedback:
+            return None
+
+        user_info = None
+        if feedback.user:
+            user_info = FeedbackUser(
+                id=feedback.user.id,
+                phone=feedback.user.phone,
+                email=feedback.user.email,
+                name=feedback.user.profile.name if feedback.user.profile else None,
+                avatar_url=feedback.user.profile.avatar_url if feedback.user.profile else None,
+            )
+
+        return AdminFeedbackResponse(
+            id=feedback.id,
+            type=feedback.type,
+            title=feedback.title,
+            content=feedback.content,
+            images=_parse_images(feedback.images),
+            status=feedback.status,
+            admin_reply=feedback.admin_reply,
+            created_at=feedback.created_at,
+            replied_at=feedback.replied_at,
+            user=user_info,
+        )
     async def list_all_feedbacks(
         self,
         page: int = 1,
