@@ -85,6 +85,10 @@ class AuthService:
     # 注册（仅邮箱验证码）
     # ------------------------------------------------------------------
     async def register(self, req: RegisterRequest) -> TokenResponse:
+        # 验证密码长度
+        if len(req.password) < 6:
+            raise ServiceException(40001, "密码长度不能少于6位")
+
         # 验证邮箱格式
         if not self._is_email(req.account):
             raise ServiceException(40001, "邮箱格式不正确")
@@ -106,10 +110,6 @@ class AuthService:
             result = await self.db.execute(select(User).where(User.phone == req.phone))
             if result.scalar_one_or_none():
                 raise ServiceException(40001, "该手机号已被绑定")
-
-            # 手机号也允许登录，故需验证码
-            if not await verify_and_consume_code(req.phone, req.code):
-                raise ServiceException(40003, "手机验证码错误或已过期")
             phone = req.phone
 
         user = User(
