@@ -15,22 +15,32 @@ QUESTIONS_URL = "/api/questions"
 WRONG_URL = "/api/questions/wrong"
 ADMIN_QUESTIONS_URL = "/api/admin/questions"
 
-TEST_PHONE = "13800000201"
+TEST_EMAIL = "test201@test.com"
 TEST_PASSWORD = "pass1234"
 ADMIN_USERNAME = "test_q_admin"
 ADMIN_PASSWORD = "admin123"
 
 
 # ── helpers ────────────────────────────────────────────────────
-async def _register_and_login(client: AsyncClient, phone: str, password: str) -> str:
+async def _register_and_login(
+    client: AsyncClient, email: str, password: str
+) -> str:
     """注册用户并登录，返回 access_token"""
-    await client.post("/api/auth/send-code", json={"account": phone, "code_type": "register"})
-    code = _fallback_store[phone][0]
+    await client.post(
+        "/api/auth/send-code",
+        json={"account": email, "code_type": "register"},
+    )
+    code = _fallback_store[email][0]
     await client.post("/api/auth/register", json={
-        "register_type": "phone", "account": phone,
-        "password": password, "code": code,
+        "register_type": "email",
+        "account": email,
+        "password": password,
+        "code": code,
     })
-    resp = await client.post("/api/auth/login", json={"account": phone, "password": password})
+    resp = await client.post(
+        "/api/auth/login",
+        json={"account": email, "password": password},
+    )
     return resp.json()["data"]["access_token"]
 
 
@@ -41,7 +51,9 @@ def _auth_header(token: str) -> dict:
 async def _ensure_admin() -> str:
     """在测试库中创建管理员并返回 access_token"""
     async with TestAsyncSessionLocal() as db:
-        result = await db.execute(select(Admin).where(Admin.username == ADMIN_USERNAME))
+        result = await db.execute(
+            select(Admin).where(Admin.username == ADMIN_USERNAME)
+        )
         admin = result.scalar_one_or_none()
         if not admin:
             admin = Admin(
@@ -103,7 +115,7 @@ async def _seed_practice_question() -> int:
 @pytest.mark.asyncio
 async def test_list_questions_empty(client: AsyncClient):
     """空题库返回空列表"""
-    token = await _register_and_login(client, TEST_PHONE, TEST_PASSWORD)
+    token = await _register_and_login(client, TEST_EMAIL, TEST_PASSWORD)
     resp = await client.get(QUESTIONS_URL, headers=_auth_header(token))
     data = resp.json()
     assert data["code"] == 0
@@ -121,7 +133,9 @@ async def test_list_questions_no_auth(client: AsyncClient):
 async def test_list_questions_with_data(client: AsyncClient):
     """题库有数据时返回列表"""
     await _seed_choice_question()
-    token = await _register_and_login(client, "13800000202", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test202@test.com", TEST_PASSWORD,
+    )
     resp = await client.get(QUESTIONS_URL, headers=_auth_header(token))
     data = resp.json()
     assert data["code"] == 0
@@ -132,7 +146,9 @@ async def test_list_questions_with_data(client: AsyncClient):
 async def test_list_questions_filter_by_direction(client: AsyncClient):
     """按方向筛选题目"""
     await _seed_choice_question()
-    token = await _register_and_login(client, "13800000203", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test203@test.com", TEST_PASSWORD,
+    )
     resp = await client.get(
         f"{QUESTIONS_URL}?direction=后端",
         headers=_auth_header(token),
@@ -147,7 +163,9 @@ async def test_list_questions_filter_by_direction(client: AsyncClient):
 async def test_list_questions_filter_by_category(client: AsyncClient):
     """按分类筛选题目"""
     await _seed_choice_question()
-    token = await _register_and_login(client, "13800000204", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test204@test.com", TEST_PASSWORD,
+    )
     resp = await client.get(
         f"{QUESTIONS_URL}?category=Java 基础",
         headers=_auth_header(token),
@@ -160,7 +178,9 @@ async def test_list_questions_filter_by_category(client: AsyncClient):
 async def test_list_questions_filter_by_difficulty(client: AsyncClient):
     """按难度筛选题目"""
     await _seed_choice_question()
-    token = await _register_and_login(client, "13800000205", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test205@test.com", TEST_PASSWORD,
+    )
     resp = await client.get(
         f"{QUESTIONS_URL}?difficulty=easy",
         headers=_auth_header(token),
@@ -173,7 +193,9 @@ async def test_list_questions_filter_by_difficulty(client: AsyncClient):
 async def test_list_questions_pagination(client: AsyncClient):
     """分页参数正常"""
     await _seed_choice_question()
-    token = await _register_and_login(client, "13800000206", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test206@test.com", TEST_PASSWORD,
+    )
     resp = await client.get(
         f"{QUESTIONS_URL}?page=1&size=10",
         headers=_auth_header(token),
@@ -186,7 +208,9 @@ async def test_list_questions_pagination(client: AsyncClient):
 @pytest.mark.asyncio
 async def test_list_questions_negative_page(client: AsyncClient):
     """page < 1 应返回 422"""
-    token = await _register_and_login(client, "13800000207", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test207@test.com", TEST_PASSWORD,
+    )
     resp = await client.get(
         f"{QUESTIONS_URL}?page=0",
         headers=_auth_header(token),
@@ -197,7 +221,9 @@ async def test_list_questions_negative_page(client: AsyncClient):
 @pytest.mark.asyncio
 async def test_list_questions_size_exceed(client: AsyncClient):
     """size > 100 应返回 422"""
-    token = await _register_and_login(client, "13800000208", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test208@test.com", TEST_PASSWORD,
+    )
     resp = await client.get(
         f"{QUESTIONS_URL}?size=101",
         headers=_auth_header(token),
@@ -212,8 +238,12 @@ async def test_list_questions_size_exceed(client: AsyncClient):
 async def test_get_question_success(client: AsyncClient):
     """获取题目详情（不含答案）"""
     qid = await _seed_choice_question()
-    token = await _register_and_login(client, "13800000209", TEST_PASSWORD)
-    resp = await client.get(f"{QUESTIONS_URL}/{qid}", headers=_auth_header(token))
+    token = await _register_and_login(
+        client, "test209@test.com", TEST_PASSWORD,
+    )
+    resp = await client.get(
+        f"{QUESTIONS_URL}/{qid}", headers=_auth_header(token),
+    )
     data = resp.json()
     assert data["code"] == 0
     assert data["data"]["id"] == qid
@@ -223,8 +253,12 @@ async def test_get_question_success(client: AsyncClient):
 @pytest.mark.asyncio
 async def test_get_question_not_found(client: AsyncClient):
     """题目不存在应返回 404"""
-    token = await _register_and_login(client, "13800000210", TEST_PASSWORD)
-    resp = await client.get(f"{QUESTIONS_URL}/99999", headers=_auth_header(token))
+    token = await _register_and_login(
+        client, "test210@test.com", TEST_PASSWORD,
+    )
+    resp = await client.get(
+        f"{QUESTIONS_URL}/99999", headers=_auth_header(token),
+    )
     assert resp.status_code == 404
 
 
@@ -242,7 +276,9 @@ async def test_get_question_no_auth(client: AsyncClient):
 async def test_submit_answer_choice_correct(client: AsyncClient):
     """选择题回答正确"""
     qid = await _seed_choice_question()
-    token = await _register_and_login(client, "13800000211", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test211@test.com", TEST_PASSWORD,
+    )
     resp = await client.post(
         f"{QUESTIONS_URL}/{qid}/answer",
         json={"answer": "A"},
@@ -259,7 +295,9 @@ async def test_submit_answer_choice_correct(client: AsyncClient):
 async def test_submit_answer_choice_incorrect(client: AsyncClient):
     """选择题回答错误"""
     qid = await _seed_choice_question()
-    token = await _register_and_login(client, "13800000212", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test212@test.com", TEST_PASSWORD,
+    )
     resp = await client.post(
         f"{QUESTIONS_URL}/{qid}/answer",
         json={"answer": "B"},
@@ -274,7 +312,9 @@ async def test_submit_answer_choice_incorrect(client: AsyncClient):
 @pytest.mark.asyncio
 async def test_submit_answer_not_found(client: AsyncClient):
     """题目不存在应返回 400"""
-    token = await _register_and_login(client, "13800000213", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test213@test.com", TEST_PASSWORD,
+    )
     resp = await client.post(
         f"{QUESTIONS_URL}/99999/answer",
         json={"answer": "A"},
@@ -286,7 +326,9 @@ async def test_submit_answer_not_found(client: AsyncClient):
 @pytest.mark.asyncio
 async def test_submit_answer_no_auth(client: AsyncClient):
     """未登录提交答案应返回 403"""
-    resp = await client.post(f"{QUESTIONS_URL}/1/answer", json={"answer": "A"})
+    resp = await client.post(
+        f"{QUESTIONS_URL}/1/answer", json={"answer": "A"},
+    )
     assert resp.status_code == 403
 
 
@@ -294,7 +336,9 @@ async def test_submit_answer_no_auth(client: AsyncClient):
 async def test_submit_answer_practice_skip_ai(client: AsyncClient):
     """实操题提交 —— 无法连接 LLM 时走兜底逻辑（score_earned=0）"""
     qid = await _seed_practice_question()
-    token = await _register_and_login(client, "13800000214", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test214@test.com", TEST_PASSWORD,
+    )
     resp = await client.post(
         f"{QUESTIONS_URL}/{qid}/answer",
         json={"answer": "用布隆过滤器就行"},
@@ -302,7 +346,6 @@ async def test_submit_answer_practice_skip_ai(client: AsyncClient):
     )
     data = resp.json()
     assert data["code"] == 0
-    # 实操题评分走 AI，测试环境可能走降级兜底
     assert "is_correct" in data["data"]
     assert "score_earned" in data["data"]
 
@@ -311,7 +354,9 @@ async def test_submit_answer_practice_skip_ai(client: AsyncClient):
 async def test_submit_answer_empty(client: AsyncClient):
     """提交空答案"""
     qid = await _seed_choice_question()
-    token = await _register_and_login(client, "13800000215", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test215@test.com", TEST_PASSWORD,
+    )
     resp = await client.post(
         f"{QUESTIONS_URL}/{qid}/answer",
         json={"answer": ""},
@@ -328,7 +373,9 @@ async def test_submit_answer_empty(client: AsyncClient):
 @pytest.mark.asyncio
 async def test_wrong_list_empty(client: AsyncClient):
     """新用户错题本为空"""
-    token = await _register_and_login(client, "13800000216", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test216@test.com", TEST_PASSWORD,
+    )
     resp = await client.get(WRONG_URL, headers=_auth_header(token))
     data = resp.json()
     assert data["code"] == 0
@@ -339,7 +386,9 @@ async def test_wrong_list_empty(client: AsyncClient):
 async def test_wrong_list_has_wrong(client: AsyncClient):
     """答错后错题本有记录"""
     qid = await _seed_choice_question()
-    token = await _register_and_login(client, "13800000217", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test217@test.com", TEST_PASSWORD,
+    )
     # 先答错
     await client.post(
         f"{QUESTIONS_URL}/{qid}/answer",
@@ -369,7 +418,9 @@ async def test_wrong_list_no_auth(client: AsyncClient):
 async def test_retry_wrong_correct(client: AsyncClient):
     """重做错题正确 → 标记已掌握"""
     qid = await _seed_choice_question()
-    token = await _register_and_login(client, "13800000218", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test218@test.com", TEST_PASSWORD,
+    )
     # 先答错
     await client.post(
         f"{QUESTIONS_URL}/{qid}/answer",
@@ -398,7 +449,9 @@ async def test_retry_wrong_correct(client: AsyncClient):
 @pytest.mark.asyncio
 async def test_retry_wrong_not_found(client: AsyncClient):
     """重做不存在的错题应返回 400"""
-    token = await _register_and_login(client, "13800000219", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test219@test.com", TEST_PASSWORD,
+    )
     resp = await client.post(
         f"{WRONG_URL}/99999/retry",
         json={"answer": "A"},
@@ -410,7 +463,9 @@ async def test_retry_wrong_not_found(client: AsyncClient):
 @pytest.mark.asyncio
 async def test_retry_wrong_no_auth(client: AsyncClient):
     """未登录重做错题应返回 403"""
-    resp = await client.post(f"{WRONG_URL}/1/retry", json={"answer": "A"})
+    resp = await client.post(
+        f"{WRONG_URL}/1/retry", json={"answer": "A"},
+    )
     assert resp.status_code == 403
 
 
@@ -419,7 +474,9 @@ async def test_retry_wrong_other_user(client: AsyncClient):
     """用户 A 不能重做用户 B 的错题（应返回 400）"""
     qid = await _seed_choice_question()
     # 用户 A 答错
-    token_a = await _register_and_login(client, "13800000220", TEST_PASSWORD)
+    token_a = await _register_and_login(
+        client, "test220@test.com", TEST_PASSWORD,
+    )
     await client.post(
         f"{QUESTIONS_URL}/{qid}/answer",
         json={"answer": "B"},
@@ -429,7 +486,9 @@ async def test_retry_wrong_other_user(client: AsyncClient):
     wrong_id = wrong_resp.json()["data"][0]["id"]
 
     # 用户 B 尝试重做用户 A 的错题
-    token_b = await _register_and_login(client, "13800000221", TEST_PASSWORD)
+    token_b = await _register_and_login(
+        client, "test221@test.com", TEST_PASSWORD,
+    )
     resp = await client.post(
         f"{WRONG_URL}/{wrong_id}/retry",
         json={"answer": "A"},
@@ -500,8 +559,12 @@ async def test_admin_create_missing_answer(client: AsyncClient):
 async def test_admin_create_no_auth(client: AsyncClient):
     """普通用户不能创建题目"""
     resp = await client.post(ADMIN_QUESTIONS_URL, json={
-        "direction": "后端", "category": "测试", "question_type": "choice",
-        "difficulty": "easy", "title": "测试", "answer": "A",
+        "direction": "后端",
+        "category": "测试",
+        "question_type": "choice",
+        "difficulty": "easy",
+        "title": "测试",
+        "answer": "A",
     })
     assert resp.status_code == 403
 
@@ -509,10 +572,16 @@ async def test_admin_create_no_auth(client: AsyncClient):
 @pytest.mark.asyncio
 async def test_admin_create_user_token(client: AsyncClient):
     """普通用户 token 不能创建题目（返回 401）"""
-    token = await _register_and_login(client, "13800000222", TEST_PASSWORD)
+    token = await _register_and_login(
+        client, "test222@test.com", TEST_PASSWORD,
+    )
     resp = await client.post(ADMIN_QUESTIONS_URL, json={
-        "direction": "后端", "category": "测试", "question_type": "choice",
-        "difficulty": "easy", "title": "测试", "answer": "A",
+        "direction": "后端",
+        "category": "测试",
+        "question_type": "choice",
+        "difficulty": "easy",
+        "title": "测试",
+        "answer": "A",
     }, headers=_auth_header(token))
     assert resp.status_code == 401
 
@@ -525,10 +594,11 @@ async def test_admin_update_success(client: AsyncClient):
     """管理员更新题目成功"""
     qid = await _seed_choice_question()
     token = await _ensure_admin()
-    resp = await client.put(f"{ADMIN_QUESTIONS_URL}/{qid}", json={
-        "title": "更新后的标题",
-        "score": 15,
-    }, headers=_auth_header(token))
+    resp = await client.put(
+        f"{ADMIN_QUESTIONS_URL}/{qid}",
+        json={"title": "更新后的标题", "score": 15},
+        headers=_auth_header(token),
+    )
     data = resp.json()
     assert data["code"] == 0
 
@@ -537,16 +607,20 @@ async def test_admin_update_success(client: AsyncClient):
 async def test_admin_update_not_found(client: AsyncClient):
     """更新不存在的题目应返回 404"""
     token = await _ensure_admin()
-    resp = await client.put(f"{ADMIN_QUESTIONS_URL}/99999", json={
-        "title": "不存在",
-    }, headers=_auth_header(token))
+    resp = await client.put(
+        f"{ADMIN_QUESTIONS_URL}/99999",
+        json={"title": "不存在"},
+        headers=_auth_header(token),
+    )
     assert resp.status_code == 404
 
 
 @pytest.mark.asyncio
 async def test_admin_update_no_auth(client: AsyncClient):
     """普通用户不能更新题目"""
-    resp = await client.put(f"{ADMIN_QUESTIONS_URL}/1", json={"title": "hack"})
+    resp = await client.put(
+        f"{ADMIN_QUESTIONS_URL}/1", json={"title": "hack"},
+    )
     assert resp.status_code == 403
 
 
@@ -558,16 +632,20 @@ async def test_admin_delete_success(client: AsyncClient):
     """管理员软删除题目成功"""
     qid = await _seed_choice_question()
     token = await _ensure_admin()
-    resp = await client.delete(f"{ADMIN_QUESTIONS_URL}/{qid}", headers=_auth_header(token))
+    resp = await client.delete(
+        f"{ADMIN_QUESTIONS_URL}/{qid}",
+        headers=_auth_header(token),
+    )
     data = resp.json()
     assert data["code"] == 0
     assert data["message"] == "题目已删除"
 
     # 删除后普通用户查不到
-    user_token = await _register_and_login(client, "13800000223", TEST_PASSWORD)
+    user_token = await _register_and_login(
+        client, "test223@test.com", TEST_PASSWORD,
+    )
     detail_resp = await client.get(
-        f"{QUESTIONS_URL}/{qid}",
-        headers=_auth_header(user_token),
+        f"{QUESTIONS_URL}/{qid}", headers=_auth_header(user_token),
     )
     assert detail_resp.status_code == 404
 
@@ -576,7 +654,10 @@ async def test_admin_delete_success(client: AsyncClient):
 async def test_admin_delete_not_found(client: AsyncClient):
     """删除不存在的题目应返回 404"""
     token = await _ensure_admin()
-    resp = await client.delete(f"{ADMIN_QUESTIONS_URL}/99999", headers=_auth_header(token))
+    resp = await client.delete(
+        f"{ADMIN_QUESTIONS_URL}/99999",
+        headers=_auth_header(token),
+    )
     assert resp.status_code == 404
 
 
