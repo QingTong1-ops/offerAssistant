@@ -34,7 +34,7 @@ class LearningResourceListData(BaseModel):
 # ==================================================================
 @router.post("/generate", response_model=ApiResponse)
 async def generate_path(
-    diagnosis_id: int = Query(..., description="诊断报告ID"),
+    diagnosis_id: int = Query(None, description="诊断报告ID，不传则使用最新的诊断报告"),
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):

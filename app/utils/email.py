@@ -1,11 +1,10 @@
 """SMTP 邮件发送器"""
 
 import logging
-from email.mime.text import MIMEText
-from email.mime.multipart import MIMEMultipart
+from email.message import EmailMessage
+from email.headerregistry import Address
 
 import aiosmtplib
-from email.utils import formataddr
 
 from app.config import settings
 
@@ -39,23 +38,29 @@ class SMTPEmail:
 
     async def send_code(self, to_email: str, code: str) -> bool:
         """发送验证码邮件，返回是否成功"""
-        msg = MIMEMultipart("alternative")
-        msg["From"] = formataddr((self.from_name, self.from_addr))
+        user, domain = self.from_addr.rsplit("@", 1)
+        msg = EmailMessage()
+        msg["From"] = Address(self.from_name, user, domain)
         msg["To"] = to_email
         msg["Subject"] = "验证码 - Offer指南针"
 
         html = _CODE_HTML_TEMPLATE.format(code=code)
-        msg.attach(MIMEText(html, "html", "utf-8"))
+        msg.set_content(html, subtype="html")
 
         try:
-            await aiosmtplib.send(
-                msg,
+            smtp = aiosmtplib.SMTP(
                 hostname=self.host,
                 port=self.port,
-                username=self.username,
-                password=self.password,
                 start_tls=self.use_tls,
+                local_hostname="localhost",
             )
+            async with smtp:
+                await smtp.login(self.username, self.password)
+                await smtp.send_message(
+                    msg,
+                    sender=self.from_addr,
+                    recipients=[to_email],
+                )
             logger.info(f"Email sent to {to_email}")
             return True
         except Exception as e:

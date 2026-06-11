@@ -19,6 +19,9 @@ async def list_questions(
     direction: str | None = Query(None, description="方向筛选：后端/前端/算法"),
     category: str | None = Query(None, description="分类筛选"),
     difficulty: str | None = Query(None, description="难度筛选：easy/medium/hard"),
+    dimension: str | None = Query(None, description="维度筛选（如企业名）"),
+    keyword: str | None = Query(None, description="标题关键词搜索"),
+    unanswered_only: bool = Query(False, description="仅返回未答过的题目"),
     page: int = Query(1, ge=1, description="页码"),
     size: int = Query(20, ge=1, le=100, description="每页数量"),
     db: AsyncSession = Depends(get_db),
@@ -26,10 +29,29 @@ async def list_questions(
 ):
     """获取题目列表"""
     service = QuestionService(db)
-    result = await service.list_questions(direction, category, difficulty, page, size)
+    result = await service.list_questions(
+        direction=direction,
+        category=category,
+        difficulty=difficulty,
+        dimension=dimension,
+        keyword=keyword,
+        unanswered_only=unanswered_only,
+        user_id=current_user.id if unanswered_only else None,
+        page=page,
+        size=size,
+    )
     return ApiResponse.ok(data=result)
 
 
+@router.get("/dimensions", response_model=ApiResponse)
+async def list_dimensions(
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """获取所有维度值（用于筛选下拉）"""
+    service = QuestionService(db)
+    result = await service.list_dimensions()
+    return ApiResponse.ok(data=result)
 @router.get("/wrong", response_model=ApiResponse)
 async def list_wrong_questions(
     db: AsyncSession = Depends(get_db),

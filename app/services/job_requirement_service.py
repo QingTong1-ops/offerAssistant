@@ -15,12 +15,15 @@ class JobRequirementService:
         self,
         direction: str | None = None,
         tier: str | None = None,
+        keyword: str | None = None,
     ) -> list[JobRequirement]:
         stmt = select(JobRequirement).where(JobRequirement.is_active == True)
         if direction:
             stmt = stmt.where(JobRequirement.direction == direction)
         if tier:
             stmt = stmt.where(JobRequirement.company_tier == tier)
+        if keyword:
+            stmt = stmt.where(JobRequirement.company_name.contains(keyword))
         stmt = stmt.order_by(JobRequirement.id.desc())
         result = await self.db.execute(stmt)
         return list(result.scalars().all())

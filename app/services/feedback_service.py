@@ -154,7 +154,6 @@ class FeedbackService:
             replied_at=feedback.replied_at,
             user=user_info,
         )
-
     async def list_all_feedbacks(
         self,
         page: int = 1,
