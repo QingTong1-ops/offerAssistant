@@ -26,6 +26,17 @@ class MockAnswerEvaluateRequest(BaseModel):
     answer: str
 
 
+class QuestionGenerateRequest(BaseModel):
+    """面试题生成请求"""
+    framework: str  # 答题框架名称，如 "STAR"
+    requirements: str = ""  # 用户补充要求，如 "数据库、Java、高并发"
+
+
+class QuestionGenerateResponse(BaseModel):
+    """面试题生成响应"""
+    question: str  # AI 生成的面试题
+
+
 class MockAnswerEvaluateResponse(BaseModel):
     completeness_score: int  # 框架完整度 0-100
     missing_parts: list[str]  # 缺失环节

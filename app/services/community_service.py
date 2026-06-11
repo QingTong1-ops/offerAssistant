@@ -341,6 +341,46 @@ class CommunityService:
         ]
         return items, total
 
+    async def list_my_posts(
+        self, user_id: int, page: int = 1, size: int = 20,
+    ) -> tuple[list[PostListItem], int]:
+        """获取当前用户自己的所有发帖（不含已删除）"""
+        conditions = [Post.user_id == user_id, Post.is_deleted == False]
+
+        count_query = select(func.count()).select_from(Post).where(and_(*conditions))
+        total = await self.db.scalar(count_query) or 0
+
+        data_query = (
+            select(Post)
+            .where(and_(*conditions))
+            .options(selectinload(Post.user).selectinload(User.profile))
+            .options(selectinload(Post.category))
+            .order_by(Post.created_at.desc())
+            .offset((page - 1) * size)
+            .limit(size)
+        )
+        result = await self.db.execute(data_query)
+        posts = result.scalars().all()
+
+        items = [
+            PostListItem(
+                id=p.id,
+                title=p.title,
+                category_name=p.category.name,
+                author_name=_get_user_name(p.user),
+                author_avatar=_get_user_avatar(p.user),
+                view_count=p.view_count,
+                like_count=p.like_count,
+                comment_count=p.comment_count,
+                is_pinned=p.is_pinned,
+                is_essence=p.is_essence,
+                is_liked=False,
+                created_at=p.created_at,
+            )
+            for p in posts
+        ]
+        return items, total
+
     async def get_post_detail(
         self, post_id: int, current_user_id: int | None = None
     ) -> PostDetailResponse | None:

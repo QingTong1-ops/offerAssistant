@@ -81,6 +81,24 @@ async def list_posts(
     })
 
 
+@router.get("/posts/my", response_model=ApiResponse)
+async def list_my_posts(
+    page: int = Query(1, ge=1),
+    size: int = Query(20, ge=1, le=100),
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """我的发帖列表"""
+    service = CommunityService(db)
+    items, total = await service.list_my_posts(current_user.id, page, size)
+    return ApiResponse.ok(data={
+        "items": items,
+        "total": total,
+        "page": page,
+        "size": size,
+    })
+
+
 @router.get("/posts/{post_id}", response_model=ApiResponse)
 async def get_post_detail(
     post_id: int,
