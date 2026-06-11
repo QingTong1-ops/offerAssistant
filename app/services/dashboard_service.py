@@ -63,6 +63,16 @@ class DashboardService:
             )
         ) or 0
 
+        now = datetime.now(timezone.utc)
+        monday = now - timedelta(days=now.weekday())
+        week_start = monday.replace(hour=0, minute=0, second=0, microsecond=0)
+        weekly_q = await self.db.scalar(
+            select(func.count(func.distinct(UserAnswer.question_id))).where(
+                UserAnswer.user_id == user_id,
+                UserAnswer.created_at >= week_start,
+            )
+        ) or 0
+
         mock_interview_count = await self.db.scalar(
             select(func.count()).select_from(InterviewRecord).where(
                 InterviewRecord.user_id == user_id
@@ -87,6 +97,7 @@ class DashboardService:
         return TrainingStatsResponse(
             total_questions=total_q,
             completed_questions=completed_q,
+            weekly_completed=weekly_q,
             completion_rate=round(completion_rate, 1),
             mock_interview_count=mock_interview_count,
             resume_draft_count=resume_draft_count,

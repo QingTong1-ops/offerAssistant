@@ -1,6 +1,7 @@
-"""简历优化接口：草稿管理、AI润色、风险检测"""
+"""简历优化接口：草稿管理、AI润色、风险检测、PDF导出"""
 
 from fastapi import APIRouter, Depends
+from fastapi.responses import StreamingResponse
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.deps import get_current_user
@@ -118,6 +119,24 @@ async def export_draft(
     if not result:
         return ApiResponse.fail(code=40401, message="草稿不存在")
     return ApiResponse.ok(data=result, message="简历已导出")
+
+
+@router.get("/drafts/{draft_id}/pdf")
+async def download_pdf(
+    draft_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """下载简历 PDF 文件"""
+    svc = ResumeService(db)
+    pdf_buffer = await svc.generate_pdf(current_user.id, draft_id)
+    if not pdf_buffer:
+        return ApiResponse.fail(code=40401, message="草稿不存在")
+    return StreamingResponse(
+        pdf_buffer,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f"attachment; filename=resume_{draft_id}.pdf"},
+    )
 
 
 @router.delete("/drafts/{draft_id}", response_model=ApiResponse)

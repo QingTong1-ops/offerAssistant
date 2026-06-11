@@ -59,6 +59,48 @@ class MockAnswerService:
     # ------------------------------------------------------------------
     # 评估
     # ------------------------------------------------------------------
+    async def generate_question(
+        self, framework: str, requirements: str
+    ) -> dict:
+        """AI 根据框架和用户要求生成面试题"""
+        framework_info = await self._resolve_framework(framework)
+
+        if not framework_info:
+            raise ValueError(f"框架 {framework} 不存在")
+
+        steps = framework_info["steps"]
+        steps_str = "\n".join(
+            [f"{i + 1}. {step}" for i, step in enumerate(steps)]
+        )
+        requirements_text = (
+            f"\n## 用户要求\n请围绕以下技术领域/方向生成面试题：{requirements}"
+            if requirements.strip()
+            else ""
+        )
+
+        llm = get_llm(streaming=False)
+
+        prompt = f"""你是一位资深技术面试官，需要为候选人设计一道高质量的面试题。
+
+## 答题框架：{framework}
+框架步骤：
+{steps_str}
+{requirements_text}
+
+## 要求
+1. 题目应为开放式问题，适合用 {framework} 框架回答
+2. 题目应有足够的深度，能考察候选人的真实水平
+3. 题目应结合用户要求的技术方向（如果有）
+4. 只返回题目本身，不要包含任何解释、分析或额外内容
+
+请直接返回面试题目（一句话或一小段）："""
+
+        response = llm.invoke(prompt)
+        return {"question": response.content.strip()}
+
+    # ------------------------------------------------------------------
+    # 评估
+    # ------------------------------------------------------------------
     async def evaluate(
         self, user_id: int, question: str, framework: str, answer: str
     ) -> dict:

@@ -94,7 +94,7 @@ async def export_interview_pdf(
 ):
     """导出面试报告为 PDF"""
     service = InterviewService(db)
-    pdf_buffer = service.export_pdf(report_data)
+    pdf_buffer = await service.export_pdf(report_data)
     return Response(
         content=pdf_buffer.getvalue(),
         media_type="application/pdf",

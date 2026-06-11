@@ -6,7 +6,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.api.deps import get_db, get_current_user
 from app.models.user import User
 from app.schemas.common import ApiResponse
-from app.schemas.interview import MockAnswerEvaluateRequest
+from app.schemas.interview import MockAnswerEvaluateRequest, QuestionGenerateRequest
 from app.services.mock_answer_service import MockAnswerService
 
 router = APIRouter(prefix="/mock-answer", tags=["面试答题训练"])
@@ -38,6 +38,22 @@ async def evaluate_answer(
     try:
         result = await MockAnswerService(db).evaluate(
             current_user.id, req.question, req.framework, req.answer
+        )
+        return ApiResponse.ok(data=result)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@router.post("/generate-question", response_model=ApiResponse)
+async def generate_question(
+    req: QuestionGenerateRequest,
+    db: AsyncSession = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """AI 根据框架和用户要求生成面试题"""
+    try:
+        result = await MockAnswerService(db).generate_question(
+            req.framework, req.requirements
         )
         return ApiResponse.ok(data=result)
     except ValueError as e:

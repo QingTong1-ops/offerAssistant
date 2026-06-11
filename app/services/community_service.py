@@ -341,6 +341,46 @@ class CommunityService:
         ]
         return items, total
 
+    async def list_my_posts(
+        self, user_id: int, page: int = 1, size: int = 20,
+    ) -> tuple[list[PostListItem], int]:
+        """获取当前用户自己的所有发帖（不含已删除）"""
+        conditions = [Post.user_id == user_id, Post.is_deleted == False]
+
+        count_query = select(func.count()).select_from(Post).where(and_(*conditions))
+        total = await self.db.scalar(count_query) or 0
+
+        data_query = (
+            select(Post)
+            .where(and_(*conditions))
+            .options(selectinload(Post.user).selectinload(User.profile))
+            .options(selectinload(Post.category))
+            .order_by(Post.created_at.desc())
+            .offset((page - 1) * size)
+            .limit(size)
+        )
+        result = await self.db.execute(data_query)
+        posts = result.scalars().all()
+
+        items = [
+            PostListItem(
+                id=p.id,
+                title=p.title,
+                category_name=p.category.name,
+                author_name=_get_user_name(p.user),
+                author_avatar=_get_user_avatar(p.user),
+                view_count=p.view_count,
+                like_count=p.like_count,
+                comment_count=p.comment_count,
+                is_pinned=p.is_pinned,
+                is_essence=p.is_essence,
+                is_liked=False,
+                created_at=p.created_at,
+            )
+            for p in posts
+        ]
+        return items, total
+
     async def get_post_detail(
         self, post_id: int, current_user_id: int | None = None
     ) -> PostDetailResponse | None:
@@ -647,8 +687,7 @@ class CommunityService:
     async def list_comments(
         self, post_id: int, page: int = 1, size: int = 20
     ) -> tuple[list[CommentResponse], int]:
-        """评论列表，平铺返回顶级评论，replies 字段填充子回复"""
-        # 获取该帖子所有未删除评论
+        """评论列表，平铺返回所有评论（含回复），前端根据 parent_id 重建树"""
         query = (
             select(Comment)
             .where(and_(Comment.post_id == post_id, Comment.is_deleted == False))
@@ -658,16 +697,9 @@ class CommunityService:
         result = await self.db.execute(query)
         all_comments = result.scalars().all()
 
-        # 分离顶级评论和子回复
-        top_level = [c for c in all_comments if c.parent_id is None]
-        replies_map: dict[int, list[Comment]] = {}
-        for c in all_comments:
-            if c.parent_id is not None:
-                replies_map.setdefault(c.parent_id, []).append(c)
-
-        def _build_comment_response(c: Comment) -> CommentResponse:
-            reply_list = replies_map.get(c.id, [])
-            return CommentResponse(
+        total = len(all_comments)
+        items = [
+            CommentResponse(
                 id=c.id,
                 post_id=c.post_id,
                 user_id=c.user_id,
@@ -677,12 +709,9 @@ class CommunityService:
                 content=c.content,
                 is_deleted=c.is_deleted,
                 created_at=c.created_at,
-                replies=[_build_comment_response(r) for r in reply_list],
             )
-
-        total = len(top_level)
-        paged = top_level[(page - 1) * size: page * size]
-        items = [_build_comment_response(c) for c in paged]
+            for c in all_comments
+        ]
         return items, total
 
     async def delete_comment(self, comment_id: int, user_id: int | None = None) -> None:

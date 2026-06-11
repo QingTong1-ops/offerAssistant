@@ -88,3 +88,7 @@ bun.lockb
 # # 静态资源构建产物
 # static/
 # public/
+
+# Whetstone 调试工具相关文件
+.whetstone/
+whetstone.db

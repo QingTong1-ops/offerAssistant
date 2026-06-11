@@ -117,6 +117,22 @@ class FeedbackService:
 
         return _feedback_to_response(feedback)
 
+    async def delete_feedback(self, feedback_id: int, user_id: int) -> None:
+        """用户删除自己的反馈。校验归属，已回复的反馈不可删除"""
+        query = select(Feedback).where(Feedback.id == feedback_id)
+        result = await self.db.execute(query)
+        feedback = result.scalar_one_or_none()
+
+        if not feedback:
+            raise ValueError("反馈不存在")
+        if feedback.user_id != user_id:
+            raise ValueError("无权删除他人反馈")
+        if feedback.admin_reply:
+            raise ValueError("已回复的反馈不可删除")
+
+        await self.db.delete(feedback)
+        await self.db.commit()
+
     async def get_feedback_for_admin(self, feedback_id: int) -> AdminFeedbackResponse | None:
         """管理员获取反馈详情（含用户信息）"""
         from sqlalchemy.orm import selectinload

@@ -70,6 +70,21 @@ async def get_feedback(
     return ApiResponse.ok(data=feedback)
 
 
+@router.delete("/{feedback_id}", response_model=ApiResponse)
+async def delete_feedback(
+    feedback_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """删除自己的反馈"""
+    service = FeedbackService(db)
+    try:
+        await service.delete_feedback(feedback_id, current_user.id)
+        return ApiResponse.ok(message="反馈已删除")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 # ═══════════════════════════════════════════
 # 管理端
 # ═══════════════════════════════════════════

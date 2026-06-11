@@ -317,6 +317,101 @@ class ResumeService:
         }
 
     # ------------------------------------------------------------------
+    # 生成 PDF
+    # ------------------------------------------------------------------
+    async def generate_pdf(self, user_id: int, draft_id: int):
+        """生成简历 PDF 文件，返回 BytesIO 或 None"""
+        from io import BytesIO
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.units import cm
+        from reportlab.lib.styles import ParagraphStyle, getSampleStyleSheet
+        from reportlab.platypus import SimpleDocTemplate, Paragraph, Spacer
+        from reportlab.pdfbase import pdfmetrics
+        from reportlab.pdfbase.ttfonts import TTFont
+
+        try:
+            pdfmetrics.registerFont(TTFont("SimHei", "SimHei.ttf"))
+        except Exception:
+            pass
+        font = "SimHei" if "SimHei" in pdfmetrics.getRegisteredFontNames() else "Helvetica"
+
+        draft = await self._get_user_draft(user_id, draft_id)
+        if not draft:
+            return None
+
+        buffer = BytesIO()
+        doc = SimpleDocTemplate(
+            buffer, pagesize=A4,
+            rightMargin=2 * cm, leftMargin=2 * cm,
+            topMargin=2 * cm, bottomMargin=2 * cm,
+        )
+
+        styles = getSampleStyleSheet()
+        heading = ParagraphStyle("H", parent=styles["Heading2"], fontName=font, fontSize=14, spaceAfter=10)
+        normal = ParagraphStyle("N", parent=styles["Normal"], fontName=font, fontSize=11, leading=18)
+
+        section_names = {
+            "basic_info": "个人信息", "job_intention": "求职意向",
+            "education": "教育经历", "project": "项目经历",
+            "internship": "实习经历", "work_experience": "工作经历",
+            "skill": "专业技能", "certificate": "荣誉奖项",
+            "self_evaluation": "自我评价", "other": "其他",
+        }
+
+        story = []
+        for s in sorted(draft.sections, key=lambda x: x.order_index):
+            title = section_names.get(s.section_type, s.section_type)
+            story.append(Paragraph(title, heading))
+
+            content = s.optimized_text or ""
+            if not content:
+                # 尝试从 original_text 解析可读内容
+                raw = s.original_text or ""
+                if raw.startswith("{"):
+                    try:
+                        parsed = json.loads(raw)
+                        if parsed.get("content"):
+                            content = parsed["content"]
+                        else:
+                            parts = []
+                            for k, v in parsed.items():
+                                if isinstance(v, str) and v.strip():
+                                    parts.append(v)
+                                elif isinstance(v, list) and v:
+                                    parts.append(", ".join(str(i) for i in v))
+                            content = " | ".join(parts) if parts else ""
+                    except Exception:
+                        content = raw
+                else:
+                    content = raw
+
+            # STAR 字段优先
+            star_parts = []
+            if s.star_s:
+                star_parts.append(f"【背景】{s.star_s}")
+            if s.star_t:
+                star_parts.append(f"【任务】{s.star_t}")
+            if s.star_a:
+                star_parts.append(f"【行动】{s.star_a}")
+            if s.star_r:
+                star_parts.append(f"【成果】{s.star_r}")
+            if star_parts:
+                content = "；".join(star_parts)
+
+            if content:
+                # reportlab Paragraph 需要转义 XML 特殊字符
+                safe_content = content.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+                story.append(Paragraph(safe_content, normal))
+            story.append(Spacer(1, 12))
+
+        if not story:
+            story.append(Paragraph("（暂无内容）", normal))
+
+        doc.build(story)
+        buffer.seek(0)
+        return buffer
+
+    # ------------------------------------------------------------------
     # 删除草稿
     # ------------------------------------------------------------------
     async def delete_draft(self, user_id: int, draft_id: int) -> None:

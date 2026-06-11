@@ -255,11 +255,9 @@ class InterviewAgent:
     async def chat(
         self, history: list, user_message: str
     ) -> AsyncGenerator[str, None]:
-        """单轮面试对话（SSE 流式）
+        """单轮面试对话（SSE 真流式）
 
-        使用 AgentExecutor 的非流式模式做决策（工具调用 + 生成），
-        然后将最终输出逐字符流式输出以保持前端 SSE 兼容。
-        每轮后更新记忆状态。
+        直接使用 LLM astream 做逐 token 流式输出，前端实时收到每个 token。
         """
         # 确保画像已加载
         await self._load_profile()
@@ -278,44 +276,46 @@ class InterviewAgent:
             yield "data: [DONE]\n\n"
             return
 
-        # 获取 executor
-        executor = self._get_executor()
-
         # 构建对话历史
         chat_history = []
-        for msg in history[-8:]:  # 只保留最近 8 轮
+        for msg in history[-8:]:
             if msg.role == "user":
                 chat_history.append(HumanMessage(content=msg.content))
             else:
                 chat_history.append(AIMessage(content=msg.content))
 
-        # 使用非流式 AgentExecutor 获取完整响应（支持工具调用）
-        # system_prompt 通过变量注入，每次 invoke 时根据最新状态动态生成
+        # 构建消息列表：system + history + 当前用户消息
+        messages = [
+            SystemMessage(content=self._build_system_prompt()),
+            *chat_history,
+            HumanMessage(content=user_message),
+        ]
+
+        # 真流式输出
+        full_response = ""
+        llm = get_llm(streaming=True)
         try:
-            result = await asyncio.to_thread(
-                executor.invoke,
-                {
-                    "system_prompt": self._build_system_prompt(),
-                    "input": user_message,
-                    "chat_history": chat_history,
-                },
-            )
-            full_response = result.get("output", "")
+            async for chunk in llm.astream(messages):
+                token = chunk.content
+                if token:
+                    full_response += token
+                    yield f"data: {json.dumps({'token': token}, ensure_ascii=False)}\n\n"
         except Exception as e:
-            logger.error(f"Agent 执行失败: {e}")
-            # 降级：直接用 LLM 回复
-            full_response = await self._fallback_chat(chat_history, user_message)
+            logger.error(f"LLM 流式调用失败: {e}")
+            if not full_response:
+                fallback = await self._fallback_chat(chat_history, user_message)
+                full_response = fallback
+                for char in full_response:
+                    yield f"data: {json.dumps({'token': char}, ensure_ascii=False)}\n\n"
+                    await asyncio.sleep(0)
 
-        # 清洗输出（移除 [PHASE:xxx] 和 **markdown**）
+        # 清洗输出
         full_response = _clean_output(full_response)
-
-        # SSE 流式输出最终响应
-        for char in full_response:
-            yield f"data: {json.dumps({'token': char}, ensure_ascii=False)}\n\n"
-            await asyncio.sleep(0)  # 让出事件循环
 
         # 记录 assistant 消息到记忆
         self.memory.add_exchange("assistant", full_response)
+
+        yield "data: [DONE]\n\n"
 
         # 异步提取状态（不阻塞响应）
         await self._extract_and_update_state(user_message, full_response)
@@ -438,42 +438,42 @@ class InterviewAgent:
     async def _save_record(
         self, history: list, report_str: str, resume_file_name: str | None
     ) -> None:
-        """将面试记录和消息持久化到数据库"""
+        """将面试记录和消息持久化到数据库（使用独立 session 避免请求生命周期问题）"""
         from app.models.interview import InterviewMessage, InterviewRecord
+        from app.database import AsyncSessionLocal
 
         try:
             report_data = _parse_report_json(report_str)
 
-            record = InterviewRecord(
-                user_id=self.user_id,
-                resume_file_name=resume_file_name,
-                resume_text=self.resume_text[:5000] if self.resume_text else None,
-                duration_seconds=None,
-                overall_score=report_data.get("overallScore"),
-                rating=report_data.get("rating"),
-                tech_depth=report_data.get("techDepth"),
-                logic=report_data.get("logic"),
-                breadth=report_data.get("breadth"),
-                adaptability=report_data.get("adaptability"),
-                granularity=report_data.get("granularity"),
-                report_json=json.dumps(report_data, ensure_ascii=False) if report_data else report_str,
-            )
-            self.db.add(record)
-            await self.db.flush()
-
-            # 保存对话消息
-            for seq, msg in enumerate(history):
-                message = InterviewMessage(
-                    record_id=record.id,
-                    sequence=seq,
-                    role="candidate" if msg.role == "user" else "interviewer",
-                    content=msg.content[:2000],
+            async with AsyncSessionLocal() as session:
+                record = InterviewRecord(
+                    user_id=self.user_id,
+                    resume_file_name=resume_file_name,
+                    resume_text=self.resume_text[:5000] if self.resume_text else None,
+                    duration_seconds=None,
+                    overall_score=report_data.get("overallScore"),
+                    rating=report_data.get("rating"),
+                    tech_depth=report_data.get("techDepth"),
+                    logic=report_data.get("logic"),
+                    breadth=report_data.get("breadth"),
+                    adaptability=report_data.get("adaptability"),
+                    granularity=report_data.get("granularity"),
+                    report_json=json.dumps(report_data, ensure_ascii=False) if report_data else report_str,
                 )
-                self.db.add(message)
+                session.add(record)
+                await session.flush()
 
-            await self.db.commit()
+                for seq, msg in enumerate(history):
+                    message = InterviewMessage(
+                        record_id=record.id,
+                        sequence=seq,
+                        role="candidate" if msg.role == "user" else "interviewer",
+                        content=msg.content[:2000],
+                    )
+                    session.add(message)
+
+                await session.commit()
         except Exception:
-            await self.db.rollback()
             logger.exception("面试记录持久化失败")
 
     async def _update_profile_from_report(self, report_str: str) -> None:
