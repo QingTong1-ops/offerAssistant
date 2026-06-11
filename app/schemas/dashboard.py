@@ -16,6 +16,7 @@ class GrowthCurveResponse(BaseModel):
 class TrainingStatsResponse(BaseModel):
     total_questions: int = 0
     completed_questions: int = 0
+    weekly_completed: int = 0
     completion_rate: float = 0.0
     mock_interview_count: int = 0
     resume_draft_count: int = 0

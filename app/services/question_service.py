@@ -32,34 +32,39 @@ class QuestionService:
         user_id: int | None = None,
         page: int = 1,
         size: int = 20,
-    ) -> list[QuestionResponse]:
-        """获取题目列表（支持筛选、搜索和分页）"""
-        query = select(Question).where(Question.is_active == True)
+    ) -> dict:
+        """获取题目列表（支持筛选、搜索和分页），返回 {items, total}"""
+        base_query = select(Question).where(Question.is_active == True)
 
         if direction:
-            query = query.where(Question.direction == direction)
+            base_query = base_query.where(Question.direction == direction)
         if category:
-            query = query.where(Question.category == category)
+            base_query = base_query.where(Question.category == category)
         if difficulty:
-            query = query.where(Question.difficulty == difficulty)
+            base_query = base_query.where(Question.difficulty == difficulty)
         if dimension:
-            query = query.where(Question.dimension == dimension)
+            base_query = base_query.where(Question.dimension == dimension)
         if keyword:
-            query = query.where(Question.title.contains(keyword))
+            base_query = base_query.where(Question.title.contains(keyword))
         if unanswered_only and user_id:
-            # 子查询：排除当前用户已答过的题目
             answered_subq = select(UserAnswer.question_id).where(
                 UserAnswer.user_id == user_id
             )
-            query = query.where(Question.id.not_in(answered_subq))
+            base_query = base_query.where(Question.id.not_in(answered_subq))
 
-        query = query.order_by(Question.created_at.desc())
+        count_query = select(func.count()).select_from(base_query.subquery())
+        total = await self.db.scalar(count_query) or 0
+
+        query = base_query.order_by(Question.created_at.desc())
         query = query.offset((page - 1) * size).limit(size)
 
         result = await self.db.execute(query)
         questions = result.scalars().all()
 
-        return [QuestionResponse.model_validate(q) for q in questions]
+        return {
+            "items": [QuestionResponse.model_validate(q) for q in questions],
+            "total": total,
+        }
 
     async def get_question(self, question_id: int) -> QuestionDetail | None:
         """获取题目详情（不含答案）"""
