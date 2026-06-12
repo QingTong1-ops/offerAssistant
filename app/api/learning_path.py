@@ -99,6 +99,22 @@ async def complete_task(
 
 
 # ==================================================================
+# 路径删除
+# ==================================================================
+@router.delete("/{path_id}", response_model=ApiResponse)
+async def delete_path(
+    path_id: int,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    """删除指定路径（软删除）"""
+    ok = await LearningPathService(db).delete_path(current_user.id, path_id)
+    if not ok:
+        return ApiResponse.fail(code=40401, message="路径不存在")
+    return ApiResponse.ok(message="路径已删除")
+
+
+# ==================================================================
 # 学习资源列表（公开）
 # ==================================================================
 @resource_router.get("", response_model=LearningResourceListData)

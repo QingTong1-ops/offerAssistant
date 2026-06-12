@@ -20,6 +20,7 @@ class LearningPath(Base):
     created_at = Column(DateTime, server_default=func.now())
 
     user = relationship("User", back_populates="learning_paths")
+    diagnosis = relationship("DiagnosisRecord", foreign_keys=[diagnosis_id])
     tasks = relationship(
         "PathTask",
         back_populates="path",

@@ -239,6 +239,44 @@ class TestGetFeedback:
 
 
 # ════════════════════════════════════════════════════════════════
+# 用户端 — 删除反馈
+# ════════════════════════════════════════════════════════════════
+
+class TestDeleteFeedback:
+    """DELETE /api/feedback/{id}"""
+
+    @pytest.mark.asyncio
+    async def test_delete_own_ok(self, client: AsyncClient):
+        """删除自己的反馈成功"""
+        token = await _register_and_login(client, TEST_EMAIL, TEST_PASSWORD)
+        create_resp = await client.post(
+            FEEDBACK_URL, json=_feedback_body(), headers=_auth_header(token),
+        )
+        fb_id = create_resp.json()["data"]["id"]
+        resp = await client.delete(f"{FEEDBACK_URL}/{fb_id}", headers=_auth_header(token))
+        assert resp.json()["code"] == 0
+
+    @pytest.mark.asyncio
+    async def test_delete_others_returns_400(self, client: AsyncClient):
+        """删除别人的反馈应返回 400"""
+        token_a = await _register_and_login(client, TEST_EMAIL, TEST_PASSWORD)
+        token_b = await _register_and_login(client, TEST_EMAIL_B, TEST_PASSWORD)
+        create_resp = await client.post(
+            FEEDBACK_URL, json=_feedback_body(), headers=_auth_header(token_a),
+        )
+        fb_id = create_resp.json()["data"]["id"]
+        resp = await client.delete(f"{FEEDBACK_URL}/{fb_id}", headers=_auth_header(token_b))
+        assert resp.status_code == 400
+
+    @pytest.mark.asyncio
+    async def test_delete_not_found(self, client: AsyncClient):
+        """删除不存在的反馈应返回 400"""
+        token = await _register_and_login(client, TEST_EMAIL, TEST_PASSWORD)
+        resp = await client.delete(f"{FEEDBACK_URL}/99999", headers=_auth_header(token))
+        assert resp.status_code == 400
+
+
+# ════════════════════════════════════════════════════════════════
 # 管理端 — 查看
 # ════════════════════════════════════════════════════════════════
 

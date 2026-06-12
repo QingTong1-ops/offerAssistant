@@ -332,6 +332,42 @@ class TestListPosts:
         assert resp.json()["data"]["total"] == 0
 
 
+class TestListMyPosts:
+    """GET /api/community/posts/my"""
+
+    @pytest.mark.asyncio
+    async def test_list_my_posts_empty(self, client: AsyncClient):
+        """新用户的发帖列表为空"""
+        token = await _register_and_login(client, TEST_EMAIL, TEST_PASSWORD)
+        resp = await client.get(f"{POSTS_URL}/my", headers=_auth_header(token))
+        data = resp.json()
+        assert data["code"] == 0
+        assert data["data"]["items"] == []
+        assert data["data"]["total"] == 0
+
+    @pytest.mark.asyncio
+    async def test_list_my_posts_only_own(self, client: AsyncClient):
+        """只能看到自己的帖子"""
+        admin_token = await _ensure_admin()
+        cat_id = await _seed_category(client, admin_token)
+        token_a = await _register_and_login(client, TEST_EMAIL, TEST_PASSWORD)
+        token_b = await _register_and_login(client, TEST_EMAIL_B, TEST_PASSWORD)
+        await client.post(POSTS_URL, json=_post_body(cat_id), headers=_auth_header(token_a))
+        await client.post(POSTS_URL, json=_post_body(cat_id), headers=_auth_header(token_b))
+
+        resp = await client.get(f"{POSTS_URL}/my", headers=_auth_header(token_a))
+        data = resp.json()
+        assert data["code"] == 0
+        assert data["data"]["total"] == 1
+        assert data["data"]["items"][0]["author_name"] != ""
+
+    @pytest.mark.asyncio
+    async def test_list_my_posts_no_auth(self, client: AsyncClient):
+        """未登录访问应返回 403"""
+        resp = await client.get(f"{POSTS_URL}/my")
+        assert resp.status_code == 403
+
+
 class TestGetPostDetail:
     """GET /api/community/posts/{id}"""
 

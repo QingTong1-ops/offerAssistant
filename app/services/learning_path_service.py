@@ -35,36 +35,31 @@ class LearningPathService:
     # 路径生成（AI 驱动）
     # ==================================================================
     async def generate_path(
-        self, user_id: int, diagnosis_id: int | None
+        self, user_id: int, diagnosis_id: int
     ) -> list[dict]:
         """基于诊断报告 AI 生成主路径 + 2~3 条备选方案（降级/考研/考编等）。
+
+        每次生成新路径时，自动停用该用户已有的同类型路径（路径覆盖），
+        避免重复累积。
 
         Returns:
             生成的路径列表，每个元素含 id/title/type/total_weeks/tasks
         """
-        # 1. 拉取诊断报告（未指定则取最新）
-        if diagnosis_id:
-            stmt = (
-                select(DiagnosisRecord)
-                .where(
-                    DiagnosisRecord.id == diagnosis_id,
-                    DiagnosisRecord.user_id == user_id,
-                )
-                .options(selectinload(DiagnosisRecord.details))
+        # 0. 停用该用户已有的主路径（路径覆盖）
+        await self._deactivate_paths_by_type(user_id, "main")
+
+        # 1. 拉取诊断报告
+        result = await self.db.execute(
+            select(DiagnosisRecord)
+            .where(
+                DiagnosisRecord.id == diagnosis_id,
+                DiagnosisRecord.user_id == user_id,
             )
-        else:
-            stmt = (
-                select(DiagnosisRecord)
-                .where(DiagnosisRecord.user_id == user_id)
-                .options(selectinload(DiagnosisRecord.details))
-                .order_by(DiagnosisRecord.created_at.desc())
-                .limit(1)
-            )
-        result = await self.db.execute(stmt)
+            .options(selectinload(DiagnosisRecord.details))
+        )
         record = result.scalar_one_or_none()
         if not record:
-            raise ServiceException(40401, "诊断报告不存在，请先完成求职诊断")
-        diagnosis_id = record.id
+            raise ServiceException(40401, "诊断报告不存在")
 
         # 2. 构建 AI 输入
         diagnosis_summary = self._build_diagnosis_summary(record)
@@ -89,6 +84,9 @@ class LearningPathService:
                 tasks=main_path_data.get("weeks", []),
             )
             paths.append(self._path_to_dict(path))
+
+        # 停用该用户已有的备选路径（路径覆盖）
+        await self._deactivate_paths_by_type(user_id, "alternative")
 
         for i, alt in enumerate(ai_result.get("alternative_paths", [])[:3]):
             if not alt:
@@ -403,7 +401,7 @@ class LearningPathService:
                 LearningPath.user_id == user_id,
                 LearningPath.is_active == True,
             )
-            .options(selectinload(LearningPath.tasks))
+            .options(selectinload(LearningPath.tasks), selectinload(LearningPath.diagnosis))
             .order_by(LearningPath.created_at.desc())
         )
         paths = result.scalars().all()
@@ -421,7 +419,7 @@ class LearningPathService:
                 LearningPath.user_id == user_id,
                 LearningPath.is_active == True,
             )
-            .options(selectinload(LearningPath.tasks))
+            .options(selectinload(LearningPath.tasks), selectinload(LearningPath.diagnosis))
         )
         path = result.scalar_one_or_none()
         if not path:
@@ -460,6 +458,41 @@ class LearningPathService:
         task.is_completed = True
         await self.db.commit()
         return True
+
+    # ==================================================================
+    # 路径删除（软删除）
+    # ==================================================================
+    async def delete_path(self, user_id: int, path_id: int) -> bool:
+        """软删除指定路径（设置 is_active=False），仅允许操作自己的路径"""
+        result = await self.db.execute(
+            select(LearningPath).where(
+                LearningPath.id == path_id,
+                LearningPath.user_id == user_id,
+                LearningPath.is_active == True,
+            )
+        )
+        path = result.scalar_one_or_none()
+        if not path:
+            return False
+
+        path.is_active = False
+        await self.db.commit()
+        return True
+
+    async def _deactivate_paths_by_type(self, user_id: int, path_type: str) -> None:
+        """停用指定用户某类型的所有活跃路径（用于路径覆盖）"""
+        result = await self.db.execute(
+            select(LearningPath).where(
+                LearningPath.user_id == user_id,
+                LearningPath.path_type == path_type,
+                LearningPath.is_active == True,
+            )
+        )
+        old_paths = result.scalars().all()
+        for p in old_paths:
+            p.is_active = False
+        if old_paths:
+            await self.db.commit()
 
     # ==================================================================
     # 学习资源
@@ -656,6 +689,7 @@ class LearningPathService:
             "title": path.title,
             "description": path.description,
             "total_weeks": path.total_weeks,
+            "target_position": path.diagnosis.target_position if path.diagnosis_id else None,
             "tasks": [
                 {
                     "id": t.id,

@@ -107,6 +107,7 @@ class CommentResponse(BaseModel):
     content: str
     is_deleted: bool = False
     created_at: datetime
+    replies: list["CommentResponse"] | None = None
 
     class Config:
         from_attributes = True
