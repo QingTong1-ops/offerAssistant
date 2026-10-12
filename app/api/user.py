@@ -22,7 +22,7 @@ from app.services.user_service import UserService
 
 router = APIRouter(prefix="/user", tags=["用户"])
 
-AVATAR_DIR = Path("static/avatars")
+AVATAR_DIR = Path(__file__).resolve().parent.parent.parent / "static" / "avatars"
 AVATAR_MAX_SIZE = 2 * 1024 * 1024  # 2MB
 
 

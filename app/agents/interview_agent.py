@@ -6,12 +6,11 @@ import logging
 from datetime import datetime
 from typing import AsyncGenerator
 
-from langchain.agents import AgentExecutor, create_tool_calling_agent
-from langchain_core.prompts import ChatPromptTemplate, MessagesPlaceholder
 from langchain.schema import HumanMessage, SystemMessage, AIMessage
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
+from app.agents.agent_loop import stream_tool_agent_loop
 from app.agents.interview_memory import InterviewSessionMemory, UserInterviewProfileData
 from app.agents.interview_prompts import (
     INTERVIEW_PHASES,
@@ -20,7 +19,7 @@ from app.agents.interview_prompts import (
     STATE_EXTRACTION_PROMPT,
     REPORT_PROMPT,
 )
-from app.agents.interview_tools import create_interview_tools
+from app.agents.interview_tools import create_interview_tools, fetch_question_from_bank
 from app.models.user_interview_profile import UserInterviewProfile
 from app.utils.llm import get_llm
 
@@ -32,28 +31,35 @@ import re as _re
 
 _PHASE_TAG_PATTERN = _re.compile(r"\s*\[PHASE:\w+\]\s*$", _re.MULTILINE)
 _MARKDOWN_BOLD_PATTERN = _re.compile(r"\*\*(.+?)\*\*")
+# 兜底：模型偶发把工具调用标记当文本输出。兼容半角/全角竖线与尖括号，
+# 一旦命中 DSML 标记即截断该标记及其后续全部内容
+_DSML_MARKER_PATTERN = _re.compile(r"[<＜]\s*/?\s*[|｜¦]*\s*DSML", _re.IGNORECASE)
 
 
 def _clean_output(text: str) -> str:
-    """清洗 Agent 输出：移除 [PHASE:xxx] 标记、转换 Markdown 加粗为纯文本"""
+    """清洗 Agent 输出：移除 [PHASE:xxx] 标记、工具调用残留，转换 Markdown 加粗为纯文本"""
     # 移除行末的 [PHASE:xxx]
     text = _PHASE_TAG_PATTERN.sub("", text)
     # 移除行中的 [PHASE:xxx]
     text = text.replace("[PHASE:opening]", "").replace("[PHASE:technical_basic]", "")
     text = text.replace("[PHASE:technical_deep]", "").replace("[PHASE:project_experience]", "")
     text = text.replace("[PHASE:behavioral]", "").replace("[PHASE:closing]", "")
+    # 兜底：截断模型误输出的工具调用标记（及其后内容）
+    marker = _DSML_MARKER_PATTERN.search(text)
+    if marker:
+        text = text[:marker.start()]
     # 转换 **text** → text
     text = _MARKDOWN_BOLD_PATTERN.sub(r"\1", text)
     return text.strip()
 
 
 class InterviewAgent:
-    """AI 面试官 Agent — 使用 LangChain AgentExecutor 实现多轮面试
+    """AI 面试官 Agent — 基于显式 tool-calling 循环实现多轮面试
 
     职责：
     - 管理面试生命周期（开场 → 多轮对话 → 结束报告）
     - 协调 Memory / Planner (Prompt) / Tools 三大组件
-    - 保持与现有 API 层兼容的流式输出接口
+    - 按阶段裁剪可用工具，交由其自主调用，同时保持流式输出接口不变
     """
 
     def __init__(
@@ -72,9 +78,8 @@ class InterviewAgent:
         # 长期画像（懒加载）
         self._profile: UserInterviewProfileData | None = None
 
-        # Agent 执行器（懒初始化）
-        self._executor: AgentExecutor | None = None
-        self._tools: list = []
+        # 本轮已从题库取用的题目 ID（用于去重）
+        self._used_question_ids: set[int] = set()
 
     # ── 长期画像加载 ──────────────────────────────────────────────
 
@@ -140,8 +145,11 @@ class InterviewAgent:
 
     # ── System Prompt 构建 ────────────────────────────────────────
 
-    def _build_system_prompt(self) -> str:
-        """根据当前记忆状态构建完整 system prompt"""
+    def _build_system_prompt(self, reference_question: str = "") -> str:
+        """根据当前记忆状态构建完整 system prompt
+
+        reference_question: 服务端预先从题库取出的参考题目文本（无则留空）
+        """
         ctx = self.memory.get_context()
         phase = ctx["current_phase"]
 
@@ -172,46 +180,74 @@ class InterviewAgent:
             asked_questions=ctx["asked_questions"],
             weak_points=ctx["weak_points"],
             score_trend=ctx["score_trend"],
+            reference_question=reference_question or "（本题由你根据简历与阶段自行出题）",
         )
 
-    # ── Agent Executor ────────────────────────────────────────────
+    # ── 题库参考题（服务端检索后注入 prompt） ──────────────────────
 
-    def _get_executor(self) -> AgentExecutor:
-        """获取或创建 AgentExecutor（懒初始化）
+    # 会用到题库的技术考察阶段；开场/行为面/收尾不检索
+    _BANK_PHASES = ("technical_basic", "technical_deep", "project_experience")
 
-        System prompt 使用 {system_prompt} 变量，每次 invoke 时动态注入。
-        这样可以在每轮对话中根据最新记忆状态更新 system prompt。
+    def _pick_topic(self) -> str:
+        """为题库检索挑选一个考察主题"""
+        weak_points = self.memory.session_state.get("weak_points") or []
+        if weak_points:
+            return weak_points[0]
+        asked = self.memory.session_state.get("asked_questions") or []
+        if asked and asked[-1].get("topic"):
+            return asked[-1]["topic"]
+        return "后端"
+
+    async def _retrieve_reference_question(self) -> str:
+        """按当前阶段/难度从题库检索一道参考题，返回注入 prompt 的文本。
+
+        直接在 async 上下文 await，避免同步工具桥接引发的事件循环冲突。
+        检索失败或无匹配时返回空字符串（不阻断面试）。
         """
-        if self._executor is not None:
-            # 每次调用都重建 prompt（因为 system prompt 依赖动态状态）
-            # 但 tools 和 llm 可复用
-            pass
+        ctx = self.memory.get_context()
+        if ctx["current_phase"] not in self._BANK_PHASES:
+            return ""
 
-        tools = create_interview_tools(self.db, self.user_id)
-        self._tools = tools
+        try:
+            question = await fetch_question_from_bank(
+                self.db,
+                self._pick_topic(),
+                ctx["difficulty_level"],
+                list(self._used_question_ids),
+            )
+        except Exception as e:
+            logger.warning(f"题库检索失败: {e}")
+            return ""
 
-        # 使用变量占位，每次 invoke 时传入实际 system prompt
-        prompt = ChatPromptTemplate.from_messages([
-            ("system", "{system_prompt}"),
-            MessagesPlaceholder(variable_name="chat_history"),
-            ("human", "{input}"),
-            MessagesPlaceholder(variable_name="agent_scratchpad"),
-        ])
+        if not question:
+            return ""
 
-        llm = get_llm(streaming=False)
-        llm.temperature = 0.9
+        self._used_question_ids.add(question["id"])
 
-        agent = create_tool_calling_agent(llm, tools, prompt)
-        self._executor = AgentExecutor(
-            agent=agent,
-            tools=tools,
-            verbose=True,
-            max_iterations=8,
-            handle_parsing_errors=True,
-            return_intermediate_steps=False,
+        lines = [f"题库题目：{question['title']}"]
+        if question.get("category"):
+            lines.append(f"考察点：{question['category']}")
+        if question.get("answer"):
+            lines.append(f"参考要点：{question['answer'][:300]}")
+        lines.append("请围绕本题展开，并结合候选人的回答自然追问；若不适合当前对话可灵活调整。")
+        return "\n".join(lines)
+
+    # ── 阶段工具裁剪 ──────────────────────────────────────────────
+
+    def _tools_for_phase(self, phase: str) -> list:
+        """按当前阶段裁剪本轮可用工具集。
+
+        必须显式默认 `[]`：INTERVIEW_PHASES 中无 `tools` 键的阶段
+        （opening / behavioral）应视为"无工具"，若默认 None 会被工具工厂
+        解释为"返回全部工具"。
+        """
+        allowed = INTERVIEW_PHASES.get(phase, {}).get("tools", [])
+        return create_interview_tools(
+            self.db,
+            self.user_id,
+            self._used_question_ids,
+            allowed,
         )
-
-        return self._executor
 
     # ── 流式开场 ──────────────────────────────────────────────────
 
@@ -257,7 +293,8 @@ class InterviewAgent:
     ) -> AsyncGenerator[str, None]:
         """单轮面试对话（SSE 真流式）
 
-        直接使用 LLM astream 做逐 token 流式输出，前端实时收到每个 token。
+        使用显式 tool-calling 循环：模型可自主调用题库/简历/出题/评分工具，
+        工具过程不对外输出，仅最终答案逐 token 流向前端。
         """
         # 确保画像已加载
         await self._load_profile()
@@ -284,6 +321,10 @@ class InterviewAgent:
             else:
                 chat_history.append(AIMessage(content=msg.content))
 
+        # 按当前阶段裁剪工具集（无工具阶段返回空列表 → 等价纯 chat）
+        phase = self.memory.get_context()["current_phase"]
+        tools = self._tools_for_phase(phase)
+
         # 构建消息列表：system + history + 当前用户消息
         messages = [
             SystemMessage(content=self._build_system_prompt()),
@@ -291,23 +332,26 @@ class InterviewAgent:
             HumanMessage(content=user_message),
         ]
 
-        # 真流式输出
+        # tool-calling 循环：模型自主调用工具，仅最终答案向下流式输出
         full_response = ""
         llm = get_llm(streaming=True)
         try:
-            async for chunk in llm.astream(messages):
-                token = chunk.content
+            async for token in stream_tool_agent_loop(llm, tools, messages):
                 if token:
                     full_response += token
                     yield f"data: {json.dumps({'token': token}, ensure_ascii=False)}\n\n"
         except Exception as e:
-            logger.error(f"LLM 流式调用失败: {e}")
-            if not full_response:
-                fallback = await self._fallback_chat(chat_history, user_message)
-                full_response = fallback
-                for char in full_response:
-                    yield f"data: {json.dumps({'token': char}, ensure_ascii=False)}\n\n"
-                    await asyncio.sleep(0)
+            logger.error(f"tool-calling 循环失败: {e}")
+
+        # 降级：循环无产出时，服务端预取参考题 + 裸 LLM 兜底
+        if not full_response:
+            reference_question = await self._retrieve_reference_question()
+            full_response = await self._fallback_chat(
+                chat_history, user_message, reference_question
+            )
+            for char in full_response:
+                yield f"data: {json.dumps({'token': char}, ensure_ascii=False)}\n\n"
+                await asyncio.sleep(0)
 
         # 清洗输出
         full_response = _clean_output(full_response)
@@ -315,12 +359,11 @@ class InterviewAgent:
         # 记录 assistant 消息到记忆
         self.memory.add_exchange("assistant", full_response)
 
+        # 每流仅一次 [DONE]
         yield "data: [DONE]\n\n"
 
         # 异步提取状态（不阻塞响应）
         await self._extract_and_update_state(user_message, full_response)
-
-        yield "data: [DONE]\n\n"
 
     async def _generate_time_up_closing(self, user_message: str, history: list) -> str:
         """面试时间到，生成收尾消息（不调用 Agent，轻量 LLM 调用）"""
@@ -349,11 +392,17 @@ class InterviewAgent:
         response = await llm.ainvoke(prompt)
         return response.content if hasattr(response, "content") else str(response)
 
-    async def _fallback_chat(self, chat_history: list, user_message: str) -> str:
-        """降级策略：不使用 Agent，直接调 LLM"""
+    async def _fallback_chat(
+        self, chat_history: list, user_message: str, reference: str = ""
+    ) -> str:
+        """降级策略：不绑定工具，服务端预取参考题注入 prompt 后直接调 LLM"""
         llm = get_llm(streaming=False)
-        system_prompt = self._build_system_prompt()
-        messages = [SystemMessage(content=system_prompt)] + chat_history
+        system_prompt = self._build_system_prompt(reference)
+        messages = [
+            SystemMessage(content=system_prompt),
+            *chat_history,
+            HumanMessage(content=user_message),
+        ]
         response = await llm.ainvoke(messages)
         return response.content if hasattr(response, "content") else str(response)
 
@@ -427,13 +476,15 @@ class InterviewAgent:
             if token:
                 full_report += token
                 yield f"data: {json.dumps({'token': token}, ensure_ascii=False)}\n\n"
-        yield "data: [DONE]\n\n"
 
+        # 先落库再发 [DONE]，避免前端收到 DONE 时记录尚未写入的竞态
         # 持久化面试记录
         await self._save_record(history, full_report, resume_file_name)
 
         # 更新长期画像
         await self._update_profile_from_report(full_report)
+
+        yield "data: [DONE]\n\n"
 
     async def _save_record(
         self, history: list, report_str: str, resume_file_name: str | None

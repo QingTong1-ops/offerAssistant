@@ -24,11 +24,11 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
 
-    # 静态文件（头像等）
-    static_dir = Path("static")
+    # 静态文件（头像等）—— 挂在 /api 前缀下，与前端 BASE_URL(/api) 一致
+    static_dir = Path(__file__).resolve().parent.parent / "static"
     static_dir.mkdir(parents=True, exist_ok=True)
     (static_dir / "avatars").mkdir(parents=True, exist_ok=True)
-    app.mount("/static", StaticFiles(directory=str(static_dir)), name="static")
+    app.mount("/api/static", StaticFiles(directory=str(static_dir)), name="static")
 
 
     # 请求/响应日志中间件

@@ -1,7 +1,7 @@
 """AI面试服务：简历解析、Agent 驱动流式对话、报告生成、历史记录管理
 
 v2.0 — 升级为 Agent 架构：
-- 使用 LangChain AgentExecutor 实现多阶段面试
+- 使用显式 tool-calling 循环实现多阶段面试
 - 集成 4 个工具：题库查询 / 简历出题 / 答案评分 / 简历上下文
 - 短期记忆（滑动窗口）+ 长期画像（UserInterviewProfile 表）
 - 保持与 v1.0 完全兼容的 API 接口
@@ -98,6 +98,8 @@ class InterviewService:
         # 尝试从活跃会话获取 agent
         if session_id and session_id in _active_sessions:
             agent = _active_sessions[session_id]
+            # 重绑到当前请求的活动 session（start 请求的 session 已随请求结束被关闭）
+            agent.db = self.db
             # 更新 user_id（从占位值更新为实际值）
             if agent.user_id == 0 and user_id > 0:
                 agent.user_id = user_id
@@ -136,6 +138,8 @@ class InterviewService:
         agent = None
         if session_id and session_id in _active_sessions:
             agent = _active_sessions[session_id]
+            # 重绑到当前请求的活动 session
+            agent.db = self.db
             if agent.user_id == 0 and user_id > 0:
                 agent.user_id = user_id
         else:

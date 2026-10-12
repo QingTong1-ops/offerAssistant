@@ -58,6 +58,8 @@ build/
 out/
 
 # 敏感密钥文件（不可上传）
+.env.secret
+.env.*.secret
 .env.local
 .env.development.local
 .env.test.local
