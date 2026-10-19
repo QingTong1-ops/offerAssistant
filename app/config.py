@@ -51,5 +51,23 @@ class Settings:
     # 文件上传
     MAX_PDF_SIZE: int = 10 * 1024 * 1024  # 10MB
 
+    # 知识库 / RAG（embedding 先做接口预留，RAG_ENABLED=false 时检索返回空）
+    RAG_ENABLED: bool = os.getenv("RAG_ENABLED", "false").lower() == "true"
+    RAG_VECTOR_DIR: str = os.getenv("RAG_VECTOR_DIR", "./data/chroma")
+    RAG_COLLECTION: str = os.getenv("RAG_COLLECTION", "interview_knowledge")
+    RAG_TOP_K: int = int(os.getenv("RAG_TOP_K", "5"))
+    RAG_SCORE_THRESHOLD: float = float(os.getenv("RAG_SCORE_THRESHOLD", "0.60"))
+    RAG_CHUNK_SIZE: int = int(os.getenv("RAG_CHUNK_SIZE", "500"))
+    RAG_CHUNK_OVERLAP: int = int(os.getenv("RAG_CHUNK_OVERLAP", "80"))
+
+    # Embedding（硅基流动 OpenAI 兼容接口，默认 BAAI/bge-m3，1024 维）
+    EMBEDDING_API_KEY: str = os.getenv("EMBEDDING_API_KEY", "")
+    EMBEDDING_BASE_URL: str = os.getenv(
+        "EMBEDDING_BASE_URL", "https://api.siliconflow.cn/v1"
+    )
+    EMBEDDING_MODEL: str = os.getenv("EMBEDDING_MODEL", "BAAI/bge-m3")
+    EMBEDDING_BATCH_SIZE: int = int(os.getenv("EMBEDDING_BATCH_SIZE", "32"))
+    EMBEDDING_TIMEOUT_S: float = float(os.getenv("EMBEDDING_TIMEOUT_S", "30"))
+
 
 settings = Settings()

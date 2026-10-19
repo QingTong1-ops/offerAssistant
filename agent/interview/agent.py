@@ -1,33 +1,33 @@
-"""Interview Agent 核心：Agent 定义、Executor 创建、面试流程编排"""
+"""Interview Agent 核心：面试生命周期编排（纯设计层）
+
+本模块不导入任何 `app.*`：所有外部依赖（LLM、题库、简历、画像、记录）
+通过 `AgentDependencies` 注入，见 `agent/ports.py`。
+"""
 
 import asyncio
 import json
 import logging
+import re as _re
 from datetime import datetime
 from typing import AsyncGenerator
 
-from langchain.schema import HumanMessage, SystemMessage, AIMessage
-from sqlalchemy.ext.asyncio import AsyncSession
-from sqlalchemy import select
+from langchain.schema import AIMessage, HumanMessage, SystemMessage
 
-from app.agents.agent_loop import stream_tool_agent_loop
-from app.agents.interview_memory import InterviewSessionMemory, UserInterviewProfileData
-from app.agents.interview_prompts import (
+from agent.core.loop import stream_tool_agent_loop
+from agent.interview.memory import InterviewSessionMemory, UserInterviewProfileData
+from agent.interview.prompts import (
     INTERVIEW_PHASES,
-    SYSTEM_PROMPT_TEMPLATE,
     OPENING_PROMPT,
-    STATE_EXTRACTION_PROMPT,
     REPORT_PROMPT,
+    STATE_EXTRACTION_PROMPT,
+    SYSTEM_PROMPT_TEMPLATE,
 )
-from app.agents.interview_tools import create_interview_tools, fetch_question_from_bank
-from app.models.user_interview_profile import UserInterviewProfile
-from app.utils.llm import get_llm
+from agent.interview.tools import create_interview_tools
+from agent.ports import AgentDependencies
 
 logger = logging.getLogger(__name__)
 
 # ── 输出清洗 ────────────────────────────────────────────────────
-
-import re as _re
 
 _PHASE_TAG_PATTERN = _re.compile(r"\s*\[PHASE:\w+\]\s*$", _re.MULTILINE)
 _MARKDOWN_BOLD_PATTERN = _re.compile(r"\*\*(.+?)\*\*")
@@ -60,15 +60,18 @@ class InterviewAgent:
     - 管理面试生命周期（开场 → 多轮对话 → 结束报告）
     - 协调 Memory / Planner (Prompt) / Tools 三大组件
     - 按阶段裁剪可用工具，交由其自主调用，同时保持流式输出接口不变
+
+    依赖全部通过 `deps` 注入；缓存会话切换请求级 DB session 时，
+    只需替换 `agent.deps`，会话内 memory / 去重状态不受影响。
     """
 
     def __init__(
         self,
-        db: AsyncSession,
+        deps: AgentDependencies,
         user_id: int,
         resume_text: str = "",
     ):
-        self.db = db
+        self.deps = deps
         self.user_id = user_id
         self.resume_text = resume_text
 
@@ -88,60 +91,15 @@ class InterviewAgent:
         if self._profile is not None:
             return self._profile
 
-        result = await self.db.execute(
-            select(UserInterviewProfile).where(
-                UserInterviewProfile.user_id == self.user_id
-            )
-        )
-        orm_profile = result.scalar_one_or_none()
-
-        if orm_profile:
-            self._profile = UserInterviewProfileData(
-                user_id=orm_profile.user_id,
-                total_interviews=orm_profile.total_interviews,
-                avg_score=orm_profile.avg_score or 0.0,
-                strong_topics=_safe_json_list(orm_profile.strong_topics),
-                weak_topics=_safe_json_list(orm_profile.weak_topics),
-                history_summary=orm_profile.history_summary or "",
-                last_interview_at=orm_profile.last_interview_at,
-            )
-        else:
-            self._profile = UserInterviewProfileData(user_id=self.user_id)
-
+        loaded = await self.deps.profile_store.load(self.user_id)
+        self._profile = loaded or UserInterviewProfileData(user_id=self.user_id)
         return self._profile
 
     async def _save_profile(self) -> None:
-        """持久化长期画像到数据库"""
+        """持久化长期画像"""
         if not self._profile:
             return
-
-        result = await self.db.execute(
-            select(UserInterviewProfile).where(
-                UserInterviewProfile.user_id == self.user_id
-            )
-        )
-        orm_profile = result.scalar_one_or_none()
-
-        if orm_profile:
-            orm_profile.total_interviews = self._profile.total_interviews
-            orm_profile.avg_score = self._profile.avg_score
-            orm_profile.strong_topics = json.dumps(self._profile.strong_topics, ensure_ascii=False)
-            orm_profile.weak_topics = json.dumps(self._profile.weak_topics, ensure_ascii=False)
-            orm_profile.history_summary = self._profile.history_summary
-            orm_profile.last_interview_at = self._profile.last_interview_at
-        else:
-            orm_profile = UserInterviewProfile(
-                user_id=self.user_id,
-                total_interviews=self._profile.total_interviews,
-                avg_score=self._profile.avg_score,
-                strong_topics=json.dumps(self._profile.strong_topics, ensure_ascii=False),
-                weak_topics=json.dumps(self._profile.weak_topics, ensure_ascii=False),
-                history_summary=self._profile.history_summary,
-                last_interview_at=self._profile.last_interview_at,
-            )
-            self.db.add(orm_profile)
-
-        await self.db.commit()
+        await self.deps.profile_store.save(self._profile)
 
     # ── System Prompt 构建 ────────────────────────────────────────
 
@@ -201,7 +159,6 @@ class InterviewAgent:
     async def _retrieve_reference_question(self) -> str:
         """按当前阶段/难度从题库检索一道参考题，返回注入 prompt 的文本。
 
-        直接在 async 上下文 await，避免同步工具桥接引发的事件循环冲突。
         检索失败或无匹配时返回空字符串（不阻断面试）。
         """
         ctx = self.memory.get_context()
@@ -209,8 +166,7 @@ class InterviewAgent:
             return ""
 
         try:
-            question = await fetch_question_from_bank(
-                self.db,
+            question = await self.deps.question_bank.fetch(
                 self._pick_topic(),
                 ctx["difficulty_level"],
                 list(self._used_question_ids),
@@ -243,10 +199,13 @@ class InterviewAgent:
         """
         allowed = INTERVIEW_PHASES.get(phase, {}).get("tools", [])
         return create_interview_tools(
-            self.db,
-            self.user_id,
-            self._used_question_ids,
-            allowed,
+            llm_factory=self.deps.llm_factory,
+            question_bank=self.deps.question_bank,
+            resume_context_provider=self.deps.resume_context_provider,
+            knowledge_base=self.deps.knowledge_base,
+            user_id=self.user_id,
+            used_question_ids=self._used_question_ids,
+            allowed=allowed,
         )
 
     # ── 流式开场 ──────────────────────────────────────────────────
@@ -264,7 +223,7 @@ class InterviewAgent:
         await self._load_profile()
 
         system_prompt = self._build_system_prompt()
-        llm = get_llm(streaming=True)
+        llm = self.deps.llm_factory(streaming=True)
 
         messages = [
             SystemMessage(content=system_prompt),
@@ -334,7 +293,7 @@ class InterviewAgent:
 
         # tool-calling 循环：模型自主调用工具，仅最终答案向下流式输出
         full_response = ""
-        llm = get_llm(streaming=True)
+        llm = self.deps.llm_factory(streaming=True)
         try:
             async for token in stream_tool_agent_loop(llm, tools, messages):
                 if token:
@@ -387,7 +346,7 @@ class InterviewAgent:
 
 只输出收尾语本身，不要加任何标记。"""
 
-        llm = get_llm(streaming=False)
+        llm = self.deps.llm_factory(streaming=False)
         llm.temperature = 0.7
         response = await llm.ainvoke(prompt)
         return response.content if hasattr(response, "content") else str(response)
@@ -396,7 +355,7 @@ class InterviewAgent:
         self, chat_history: list, user_message: str, reference: str = ""
     ) -> str:
         """降级策略：不绑定工具，服务端预取参考题注入 prompt 后直接调 LLM"""
-        llm = get_llm(streaming=False)
+        llm = self.deps.llm_factory(streaming=False)
         system_prompt = self._build_system_prompt(reference)
         messages = [
             SystemMessage(content=system_prompt),
@@ -421,14 +380,13 @@ class InterviewAgent:
         )
 
         try:
-            llm = get_llm(streaming=False)
+            llm = self.deps.llm_factory(streaming=False)
             llm.temperature = 0.2
             response = await llm.ainvoke(prompt)
             content = response.content if hasattr(response, "content") else str(response)
 
             # 解析 JSON
-            import re
-            match = re.search(r"\{[\s\S]*\}", content)
+            match = _re.search(r"\{[\s\S]*\}", content)
             if match:
                 extracted = json.loads(match.group(0))
                 self.memory.update_state(extracted)
@@ -469,7 +427,7 @@ class InterviewAgent:
         )
 
         full_report = ""
-        llm = get_llm(streaming=True)
+        llm = self.deps.llm_factory(streaming=True)
         messages = [HumanMessage(content=report_prompt)]
         async for chunk in llm.astream(messages):
             token = chunk.content
@@ -489,41 +447,16 @@ class InterviewAgent:
     async def _save_record(
         self, history: list, report_str: str, resume_file_name: str | None
     ) -> None:
-        """将面试记录和消息持久化到数据库（使用独立 session 避免请求生命周期问题）"""
-        from app.models.interview import InterviewMessage, InterviewRecord
-        from app.database import AsyncSessionLocal
-
+        """将面试记录和消息持久化（具体存储实现由端口注入）"""
         try:
-            report_data = _parse_report_json(report_str)
-
-            async with AsyncSessionLocal() as session:
-                record = InterviewRecord(
-                    user_id=self.user_id,
-                    resume_file_name=resume_file_name,
-                    resume_text=self.resume_text[:5000] if self.resume_text else None,
-                    duration_seconds=None,
-                    overall_score=report_data.get("overallScore"),
-                    rating=report_data.get("rating"),
-                    tech_depth=report_data.get("techDepth"),
-                    logic=report_data.get("logic"),
-                    breadth=report_data.get("breadth"),
-                    adaptability=report_data.get("adaptability"),
-                    granularity=report_data.get("granularity"),
-                    report_json=json.dumps(report_data, ensure_ascii=False) if report_data else report_str,
-                )
-                session.add(record)
-                await session.flush()
-
-                for seq, msg in enumerate(history):
-                    message = InterviewMessage(
-                        record_id=record.id,
-                        sequence=seq,
-                        role="candidate" if msg.role == "user" else "interviewer",
-                        content=msg.content[:2000],
-                    )
-                    session.add(message)
-
-                await session.commit()
+            await self.deps.record_store.save_record(
+                user_id=self.user_id,
+                resume_text=self.resume_text,
+                resume_file_name=resume_file_name,
+                history=history,
+                report_data=_parse_report_json(report_str),
+                report_text=report_str,
+            )
         except Exception:
             logger.exception("面试记录持久化失败")
 
@@ -567,13 +500,3 @@ def _parse_report_json(report_str: str) -> dict | None:
     except (json.JSONDecodeError, Exception):
         pass
     return None
-
-
-def _safe_json_list(raw: str | None) -> list[str]:
-    """安全解析 JSON 列表字符串"""
-    if not raw:
-        return []
-    try:
-        return json.loads(raw)
-    except (json.JSONDecodeError, TypeError):
-        return []

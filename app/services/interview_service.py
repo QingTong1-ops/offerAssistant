@@ -15,7 +15,8 @@ from typing import AsyncGenerator
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agents.interview_agent import InterviewAgent
+from agent.interview.agent import InterviewAgent
+from app.adapters.agent_adapters import build_agent_dependencies
 from app.models.interview import InterviewRecord
 from app.utils.pdf import parse_pdf, generate_interview_pdf
 
@@ -67,7 +68,7 @@ class InterviewService:
         _gc_sessions()
 
         agent = InterviewAgent(
-            db=self.db,
+            deps=build_agent_dependencies(self.db),
             user_id=user_id,
             resume_text=resume_text,
         )
@@ -99,14 +100,14 @@ class InterviewService:
         if session_id and session_id in _active_sessions:
             agent = _active_sessions[session_id]
             # 重绑到当前请求的活动 session（start 请求的 session 已随请求结束被关闭）
-            agent.db = self.db
+            agent.deps = build_agent_dependencies(self.db)
             # 更新 user_id（从占位值更新为实际值）
             if agent.user_id == 0 and user_id > 0:
                 agent.user_id = user_id
         else:
             # 重建 agent（无历史记忆，从 history 重建）
             agent = InterviewAgent(
-                db=self.db,
+                deps=build_agent_dependencies(self.db),
                 user_id=user_id,
                 resume_text=resume_text,
             )
@@ -139,12 +140,12 @@ class InterviewService:
         if session_id and session_id in _active_sessions:
             agent = _active_sessions[session_id]
             # 重绑到当前请求的活动 session
-            agent.db = self.db
+            agent.deps = build_agent_dependencies(self.db)
             if agent.user_id == 0 and user_id > 0:
                 agent.user_id = user_id
         else:
             agent = InterviewAgent(
-                db=self.db,
+                deps=build_agent_dependencies(self.db),
                 user_id=user_id,
                 resume_text=resume_text,
             )

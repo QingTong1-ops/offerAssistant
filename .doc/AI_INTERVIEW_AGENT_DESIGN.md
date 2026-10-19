@@ -16,20 +16,49 @@ Agent = LLM + Tools + Memory(阶段状态机) + Loop(显式 tool-calling 循环)
 
 - **LLM**：DeepSeek `deepseek-v4-flash`，经 OpenAI 兼容端点接入（`app/utils/llm.py`）。
 - **Tools**：4 个封闭职责的工具（题库检索 / 简历上下文 / 简历出题 / 答案评分）。
-- **Memory**：短期滑动窗口 + 结构化会话状态（`app/agents/interview_memory.py`）+ 跨面试长期画像（`UserInterviewProfile` 表）。
-- **Loop**：`app/agents/agent_loop.py` 中的显式流式循环，负责"模型 → 工具 → 回灌 → 模型"的 ReAct 推进。
+- **Memory**：短期滑动窗口 + 结构化会话状态（`agent/interview/memory.py`）+ 跨面试长期画像（`UserInterviewProfile` 表）。
+- **Loop**：`agent/core/loop.py` 中的显式流式循环，负责"模型 → 工具 → 回灌 → 模型"的 ReAct 推进。
 
 ### 1.2 模块分层
 
 | 文件 | 职责 |
 |---|---|
-| `app/agents/interview_prompts.py` | System Prompt 模板 + `INTERVIEW_PHASES` 阶段状态机 + 子任务 Prompt |
-| `app/agents/interview_memory.py` | 短期会话记忆（滑动窗口/时长/状态摘要）+ 长期画像数据类 |
-| `app/agents/interview_tools.py` | 4 个 async LangChain Tool + 题库 async 检索核心 |
-| `app/agents/agent_loop.py` | **通用** 流式 tool-calling 循环（不依赖业务状态，可单测） |
-| `app/agents/interview_agent.py` | 编排层：生命周期（开场/对话/结束）、阶段裁剪工具、SSE 输出 |
-| `app/services/interview_service.py` | 进程内会话缓存（`_active_sessions`）、API 层适配 |
+| `agent/ports.py` | 依赖倒置端口：LLM/题库/简历/画像/记录的 Protocol + `AgentDependencies` |
+| `agent/interview/prompts.py` | System Prompt 模板 + `INTERVIEW_PHASES` 阶段状态机 + 子任务 Prompt |
+| `agent/interview/memory.py` | 短期会话记忆（滑动窗口/时长/状态摘要）+ 长期画像数据类 |
+| `agent/interview/tools.py` | 4 个 async LangChain Tool（依赖由端口注入，不碰 DB） |
+| `agent/core/loop.py` | **通用** 流式 tool-calling 循环（不依赖业务状态，可单测） |
+| `agent/interview/agent.py` | 编排层：生命周期（开场/对话/结束）、阶段裁剪工具、SSE 输出 |
+| `app/adapters/agent_adapters.py` | 后端适配层：用 SQLAlchemy / LLM 实现 `agent/ports.py` 的各端口 |
+| `app/services/interview_service.py` | 进程内会话缓存（`_active_sessions`）、装配依赖、API 层适配 |
 | `app/api/interview.py` | FastAPI 路由（SSE `StreamingResponse`） |
+
+### 1.3 代码分层：agent 设计层 vs 后端适配层
+
+重构后按"**设计层 / 适配层**"物理拆开：`agent/` 不导入任何 `app.*`，便于单独阅读复盘与单测。
+
+```text
+offerAssistant/
+├── agent/                         # ① 设计层（纯逻辑）
+│   ├── ports.py                   #   端口定义（依赖倒置）
+│   ├── core/loop.py               #   通用 tool-calling 循环
+│   └── interview/
+│       ├── prompts.py             #   提示词 + 阶段状态机
+│       ├── memory.py              #   记忆与画像数据类
+│       ├── tools.py               #   工具（依赖注入）
+│       └── agent.py               #   面试编排（依赖注入）
+├── app/
+│   ├── adapters/agent_adapters.py # ② 适配层（后端实现端口）
+│   ├── services/interview_service.py
+│   └── ...
+└── tests/test_interview_agent.py  # 注入 fake 依赖，纯内存测试
+```
+
+依赖方向：`app.adapters` → `agent.ports` ← `agent.interview`。即 **agent 不知道数据库存在**；
+缓存会话切换请求级 DB session 时，只需整体替换 `agent.deps`（`AgentDependencies`），
+memory 与题目去重集合等会话状态保持不变。
+
+### 1.4 与旧实现的差异（为什么改造）
 
 ### 1.3 与旧实现的差异（为什么改造）
 
@@ -259,14 +288,14 @@ autouse fixture 在用例前后清理 `app.services.interview_service._active_se
 | 模型偶发不产生 `tool_calls` | 降级路径（裸 LLM + 预取参考题）保证始终有输出 |
 | 工具轮"前言 + 调用"混合 | `saw_tool_chunk` 阻断外泄 + warning |
 | 题库调用率过低 | 调提示词或恢复服务端预取 |
-| 改造引入回归 | 改动集中在 `app/agents/*`，`git revert` 即可；前端无需回退 |
+| 改造引入回归 | 改动集中在 `agent/*`，`git revert` 即可；前端无需回退 |
 
 ---
 
 ## 八、验证清单
 
 1. 单元测试：`python -m pytest tests/test_interview_agent.py -v`（无需真实 LLM）。
-2. 导入自检：`python -c "import app; from app.agents.interview_agent import InterviewAgent"`（确认无残留死代码导入）。
+2. 导入自检：`python -c "import app; from agent.interview.agent import InterviewAgent"`（确认无残留死代码导入）。
 3. 真实链路（重启后端，`DEBUG=false` 不热重载）：
    - `POST /api/interview/start` → 首条含 8 位 session_id，结尾一次 `[DONE]`；
    - `POST /api/interview/chat`（进入 `technical_basic`）→ 日志中可见工具被调用，前端仅收到最终 token，无 DSML 文本，每流仅一次 `[DONE]`；

@@ -12,7 +12,11 @@ INTERVIEW_PHASES = {
         "description": "基础技术问题，从简历技能栈出发考察核心技术掌握程度",
         "max_rounds": 3,
         "next": "technical_deep",
-        "tools": ["query_question_bank", "generate_question_from_resume"],
+        "tools": [
+            "query_question_bank",
+            "generate_question_from_resume",
+            "search_interview_knowledge",
+        ],
     },
     "technical_deep": {
         "description": "深入追问 + 场景题，考察技术深度和解决问题能力",
@@ -22,6 +26,7 @@ INTERVIEW_PHASES = {
             "query_question_bank",
             "generate_question_from_resume",
             "get_resume_context",
+            "search_interview_knowledge",
         ],
     },
     "project_experience": {
@@ -32,6 +37,7 @@ INTERVIEW_PHASES = {
             "get_resume_context",
             "generate_question_from_resume",
             "score_answer",
+            "search_interview_knowledge",
         ],
     },
     "behavioral": {

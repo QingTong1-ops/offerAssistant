@@ -9,7 +9,7 @@
 
 ### 1.1 直接回答（口述版）
 
-**目前没有使用知识库 / 向量检索（RAG）。** 项目里只有一张**结构化题库表** `questions`，它是"出题数据源"，不是通常意义上的知识库。题库查询走的是 **结构化字段过滤 + 字符串子串匹配**（见 `app/agents/interview_tools.py:22` `fetch_question_from_bank`）：
+**目前没有使用知识库 / 向量检索（RAG）。** 项目里只有一张**结构化题库表** `questions`，它是"出题数据源"，不是通常意义上的知识库。题库查询走的是 **结构化字段过滤 + 字符串子串匹配**（见 `app/adapters/agent_adapters.py` 的 `fetch_question_from_bank`）：
 
 - SQL 先按 `is_active`、`question_type='practice'`、`difficulty`（1–5 映射到 easy/medium/hard）过滤；
 - 再在最多 10 条候选里，用 `topic` 去匹配 `category` / `title` 的**子串**；
@@ -140,7 +140,7 @@
 - DSML 是模型内部的工具调用分隔符，在"只能用文本表达调用"的语境下被当成普通内容输出。
 
 **解决**（分层防御）：
-1. **真正接入 tool-calling 循环**：`llm.bind_tools(tools)` + `astream` 累积 `tool_call_chunks`（`app/agents/agent_loop.py`）。模型调用工具时走结构化通道，该轮 `content` 为空。
+1. **真正接入 tool-calling 循环**：`llm.bind_tools(tools)` + `astream` 累积 `tool_call_chunks`（`agent/core/loop.py`）。模型调用工具时走结构化通道，该轮 `content` 为空。
 2. **提示词改口径**：只说明"框架已注入工具，请通过工具调用接口调用，**不要以文本书写函数名/参数 JSON/任何调用标记**；工具过程不展示给候选人"，且**不枚举工具名与签名**（避免模型照抄）。
 3. **输出清洗兜底**：`_clean_output` 保留 DSML 正则截断（`_DSML_MARKER_PATTERN`），偶发文本标记直接截断。
 4. **混合轮保护**：循环内 `saw_tool_chunk` 保护位，阻止"前言 + 工具调用"轮的前言外泄，并记 warning。
@@ -383,7 +383,7 @@
 
 ### Q31. 如何灰度与回滚？
 
-**口述版**：本次改造集中在 `app/agents/*`，**接口契约（SSE）不变**，所以可**按用户/比例灰度**新 Agent 与新 prompt；出问题直接 **`git revert`** 回退，**前端零改动**（无回滚成本）。配置项（温度、max_steps）走 settings，便于线上热调。
+**口述版**：本次改造集中在 `agent/*`，**接口契约（SSE）不变**，所以可**按用户/比例灰度**新 Agent 与新 prompt；出问题直接 **`git revert`** 回退，**前端零改动**（无回滚成本）。配置项（温度、max_steps）走 settings，便于线上热调。
 
 ## H. 产品与业务价值
 

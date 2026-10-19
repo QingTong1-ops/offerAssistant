@@ -94,3 +94,9 @@ bun.lockb
 # Whetstone 调试工具相关文件
 .whetstone/
 whetstone.db
+
+# RAG 向量库持久化（可由 knowledge/ 重新生成）
+data/chroma/
+
+# 第三方抓取的知识文档（仅本地学习使用，禁止提交/二次发布）
+knowledge/

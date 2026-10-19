@@ -122,7 +122,7 @@ class InterviewSessionMemory:
 
     def advance_phase(self) -> str | None:
         """推进到下一阶段，返回新阶段名；已是最后阶段返回 None"""
-        from app.agents.interview_prompts import INTERVIEW_PHASES
+        from agent.interview.prompts import INTERVIEW_PHASES
 
         current = self.session_state["current_phase"]
         phase_config = INTERVIEW_PHASES.get(current, {})
@@ -154,7 +154,7 @@ class InterviewSessionMemory:
 
     def _remaining_rounds(self) -> int:
         """计算当前阶段剩余轮次"""
-        from app.agents.interview_prompts import INTERVIEW_PHASES
+        from agent.interview.prompts import INTERVIEW_PHASES
 
         phase = self.session_state["current_phase"]
         max_rounds = INTERVIEW_PHASES.get(phase, {}).get("max_rounds", 3)
@@ -163,7 +163,7 @@ class InterviewSessionMemory:
 
     def phase_description(self) -> str:
         """获取当前阶段描述"""
-        from app.agents.interview_prompts import INTERVIEW_PHASES
+        from agent.interview.prompts import INTERVIEW_PHASES
 
         phase = self.session_state["current_phase"]
         return INTERVIEW_PHASES.get(phase, {}).get("description", "技术面试")
